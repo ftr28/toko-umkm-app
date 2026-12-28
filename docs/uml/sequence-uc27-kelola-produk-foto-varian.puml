@@ -1,0 +1,73 @@
+@startuml Sequence_UC27_Kelola_Produk_Foto_Varian
+skinparam shadowing false
+title Sequence Diagram UC-27: Kelola Produk, Foto & Varian
+
+actor "Pemilik Toko" as Seller
+participant "SellerProductController" as Controller
+participant "ProductRequest" as Request
+participant "ProductPolicy" as Policy
+participant "Product" as ProductModel
+participant "ProductImage" as ImageModel
+participant "ProductVariant" as VariantModel
+participant "StockService" as StockService
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/products
+Controller -> ProductModel : where('store_id', storeId)->with('primaryImage')->paginate(20)
+ProductModel -> DB : SELECT * FROM products WHERE store_id = ?
+DB --> ProductModel : products
+Controller --> Seller : Tampilkan daftar produk toko
+
+alt Tambah / Edit Produk
+    Seller -> Controller : POST/PUT /seller/products (data produk, images[], has_variants, variants[])
+    opt Mode Edit Produk
+        Controller -> Policy : update(authUser, product)
+        Policy --> Controller : authorized
+    end
+    Controller -> Request : rules() / validate produk, foto & varian
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Seller : Tampilkan pesan error validasi
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> DB : DB::beginTransaction()
+        Controller -> ProductModel : updateOrCreate(productData + unique slug)
+        ProductModel -> DB : INSERT/UPDATE products
+        DB --> ProductModel : product
+
+        Controller -> Controller : Simpan file foto ke storage/products
+        Controller -> ImageModel : syncImages(product.id, uploadedPaths, primaryIndex)
+        ImageModel -> DB : INSERT/UPDATE product_images
+
+        opt has_variants == true
+            Controller -> VariantModel : syncVariants(product.id, variantsData)
+            VariantModel -> DB : INSERT/UPDATE product_variants
+            Controller -> ProductModel : update(['stock' => SUM(variants.stock)])
+            ProductModel -> DB : UPDATE products SET stock = ? WHERE id = ?
+        end
+
+        opt Produk baru dibuat dengan stok awal > 0
+            Controller -> StockService : recordMutation('in', initialStock, 0, initialStock, 'initial', 'Stok awal produk') [UC-29]
+            StockService -> DB : INSERT INTO stock_mutations
+        end
+
+        Controller -> DB : DB::commit()
+        Controller --> Seller : Tampilkan notifikasi "Produk berhasil disimpan"
+    end
+else Arsipkan / Hapus Produk
+    Seller -> Controller : PATCH /seller/products/{id}/archive atau DELETE /seller/products/{id}
+    Controller -> Policy : delete(authUser, product)
+    Policy --> Controller : authorized
+
+    alt Hapus Produk (Soft Delete)
+        Controller -> ProductModel : delete()
+        ProductModel -> DB : UPDATE products SET deleted_at = NOW() WHERE id = ?
+    else Arsipkan Produk
+        Controller -> ProductModel : update(['is_active' => false])
+        ProductModel -> DB : UPDATE products SET is_active = 0 WHERE id = ?
+    end
+
+    Controller --> Seller : Perbarui daftar produk toko
+end
+@enduml

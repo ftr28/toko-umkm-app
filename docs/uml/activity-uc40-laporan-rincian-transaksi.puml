@@ -1,0 +1,31 @@
+@startuml UC40_Laporan_Rincian_Transaksi
+skinparam shadowing false
+title Activity Diagram UC-40: Laporan Rincian Transaksi Pesanan [RPT-03]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Rincian Transaksi";
+:Memilih filter rentang tanggal, status pesanan, dan metode pembayaran;
+:Menekan "Terapkan Filter";
+
+|Sistem (Laravel)|
+:Validasi parameter filter & scoping wajib store_id == user.store.id;
+
+|Database (MySQL)|
+:Query tabel orders join users (buyer) & payments\nsesuai filter dengan pagination (untuk tampilan web);
+:Hitung ringkasan total transaksi & total nominal sesuai filter aktif;
+
+|Sistem (Laravel)|
+if (Ada baris transaksi?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan tabel kosong "Tidak ada transaksi sesuai filter";
+  stop
+else (Ya)
+  |Pemilik Toko|
+  :Melihat tabel rincian (Invoice, Tanggal, Pembeli, Ringkasan Item,\nKurir & Resi, Metode Bayar, Subtotal, Diskon, Total, Status);
+  if (Ingin mengekspor seluruh hasil filter?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

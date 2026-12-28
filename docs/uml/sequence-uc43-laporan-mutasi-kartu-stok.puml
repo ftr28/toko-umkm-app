@@ -1,0 +1,36 @@
+@startuml Sequence_UC43_Laporan_Mutasi_Kartu_Stok
+skinparam shadowing false
+title Sequence Diagram UC-43: Laporan Mutasi / Kartu Stok [RPT-06]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportFilterRequest" as Request
+participant "ReportService" as Service
+participant "StockMutation" as MutationModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/stock-mutations?start_date=...&end_date=...&product_id=...&type=...
+Controller -> Request : rules() / validate dateRange & product ownership
+Request --> Controller : validatedFilters
+
+Controller -> Service : getStockMutationReport(storeId, validatedFilters)
+Service -> MutationModel : forStore(storeId)->filter(validatedFilters)->with(['product', 'variant'])->orderBy('created_at')->paginate(30)
+MutationModel -> DB : SELECT stock_mutations.* FROM stock_mutations\nJOIN products ON ... WHERE products.store_id = ? ORDER BY created_at ASC
+DB --> MutationModel : paginatedMutations
+MutationModel --> Service : mutations
+
+Service -> MutationModel : getSummaryTotals(storeId, validatedFilters)
+MutationModel -> DB : SELECT type, SUM(quantity) FROM stock_mutations WHERE ... GROUP BY type
+DB --> MutationModel : summaryTotals
+Service --> Controller : {mutations, summaryTotals}
+
+alt Tidak ada riwayat mutasi ditemukan
+    Controller --> Seller : Tampilkan pesan "Tidak ada mutasi stok pada periode/filter yang dipilih"
+else Riwayat mutasi ditemukan
+    Controller --> Seller : Tampilkan tabel kartu stok (Waktu, SKU/Produk, Tipe, Qty, Stok Awal/Akhir, Referensi)
+
+    opt Pemilik Toko ingin ekspor kartu stok
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

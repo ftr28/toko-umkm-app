@@ -1,0 +1,52 @@
+@startuml Sequence_UC53_Proses_Pencairan_Dana_Withdraw
+skinparam shadowing false
+title Sequence Diagram UC-53: Proses Pencairan Dana (Withdraw) Toko
+
+actor "Admin Platform" as Admin
+participant "AdminWithdrawController" as Controller
+participant "EscrowService" as EscrowService
+participant "Withdrawal" as WithdrawModel
+participant "Store" as StoreModel
+participant "StoreBalanceLog" as BalanceLogModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/withdrawals
+Controller -> WithdrawModel : where('status', 'pending')->with('store')->latest()->paginate(20)
+WithdrawModel -> DB : SELECT * FROM withdrawals JOIN stores ON ... WHERE withdrawals.status = 'pending'
+DB --> WithdrawModel : pendingWithdrawals
+Controller --> Admin : Tampilkan daftar pengajuan pencairan dana UMKM
+
+alt Setujui & Tandai Sudah Ditransfer (Approve)
+    Admin -> Controller : POST /admin/withdrawals/{id}/approve (proof_file, admin_note)
+    Controller -> Controller : Validasi proof_file (MIME jpg/png/pdf maks 2MB)
+
+    alt File bukti transfer tidak valid
+        Controller --> Admin : Tampilkan pesan error file bukti transfer
+    else File valid
+        Controller -> Controller : Simpan file bukti ke storage/withdrawals
+        Controller -> WithdrawModel : update(['status' => 'approved', 'proof_image' => path, 'admin_note' => note, 'processed_at' => now(), 'processed_by' => authId])
+        WithdrawModel -> DB : UPDATE withdrawals SET status = 'approved', proof_image = ?, processed_at = NOW() WHERE id = ?
+        DB --> WithdrawModel : updated
+        Controller -> Notif : notifyWithdrawalApproved(withdrawal)
+        Controller --> Admin : Tampilkan notifikasi "Pencairan dana berhasil diselesaikan"
+    end
+else Tolak Pengajuan (Reject)
+    Admin -> Controller : POST /admin/withdrawals/{id}/reject (admin_note)
+    Controller -> Controller : Validasi admin_note wajib diisi
+    Controller -> EscrowService : rejectWithdrawalAndRefundBalance(withdrawal, adminNote, authId)
+    EscrowService -> DB : DB::beginTransaction()
+    EscrowService -> StoreModel : where('id', withdrawal.store_id)->lockForUpdate()->first()
+    StoreModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
+    EscrowService -> StoreModel : increment('balance', withdrawal.amount)
+    StoreModel -> DB : UPDATE stores SET balance = balance + ? WHERE id = ?
+    EscrowService -> WithdrawModel : update(['status' => 'rejected', 'admin_note' => adminNote, 'processed_at' => now(), 'processed_by' => authId])
+    WithdrawModel -> DB : UPDATE withdrawals SET status = 'rejected' WHERE id = ?
+    EscrowService -> BalanceLogModel : create(store_id, withdrawal_id, type='credit', withdrawal.amount, balance_before, balance_after)
+    BalanceLogModel -> DB : INSERT INTO store_balance_logs (...)
+    EscrowService -> DB : DB::commit()
+    EscrowService -> Notif : notifyWithdrawalRejected(withdrawal)
+    EscrowService --> Controller : rejected
+    Controller --> Admin : Tampilkan status penolakan & saldo toko telah dikembalikan
+end
+@enduml

@@ -1,0 +1,52 @@
+@startuml UC53_Proses_Pencairan_Dana_Withdraw
+skinparam shadowing false
+title Activity Diagram UC-53: Proses Pencairan Dana (Withdraw) Toko
+
+|Admin Platform|
+start
+:Membuka menu "Permintaan Pencairan Dana (Withdraw)";
+
+|Database (MySQL)|
+:Ambil daftar pengajuan withdrawals berstatus 'pending' join stores;
+
+|Admin Platform|
+:Memilih pengajuan withdraw & memverifikasi nominal serta data rekening bank toko;
+
+if (Pengajuan disetujui dan transfer bank telah dilakukan?) then (Setujui / Approve)
+  :Melakukan transfer dana ke rekening UMKM;
+  :Mengunggah bukti transfer pencairan dan menulis catatan (opsional);
+  :Menekan "Tandai Sudah Ditransfer";
+  |Sistem (Laravel)|
+  :Validasi file bukti transfer (jpg/png/pdf, maks 2 MB);
+  if (File valid?) then (Tidak)
+    |Admin Platform|
+    :Tampilkan pesan error file bukti transfer;
+    stop
+  else (Ya)
+    :Simpan file bukti ke storage/withdrawals;
+    |Database (MySQL)|
+    :Update withdrawals: status = 'approved', proof_image,\nprocessed_at = now(), processed_by;
+    |Sistem (Laravel)|
+    :Kirim notifikasi & bukti transfer ke Pemilik Toko;
+    |Admin Platform|
+    :Tampilkan notifikasi "Pencairan dana berhasil diselesaikan";
+    stop
+  endif
+else (Tolak / Reject)
+  |Admin Platform|
+  :Menekan "Tolak Pengajuan" dan wajib mengisi admin_note alasan penolakan;
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Kunci baris stores FOR UPDATE;
+  :Kembalikan dana yang direservasi: stores.balance += withdrawals.amount;
+  :Catat pengembalian kredit saldo ke tabel store_balance_logs;
+  :Update withdrawals: status = 'rejected', admin_note, processed_at = now();
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  :Kirim notifikasi penolakan & pengembalian saldo ke Pemilik Toko;
+  |Admin Platform|
+  :Tampilkan status penolakan & saldo toko telah dikembalikan;
+  stop
+endif
+@enduml

@@ -1,0 +1,164 @@
+@startuml TokoKita_Class_Diagram_Auth
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+    HeaderBackgroundColor #EFF6FF
+    ArrowColor #475569
+    FontSize 11
+}
+
+title Class Diagram Pendukung 1: Modul Autentikasi, Akun, Alamat & Moderasi (UC-01..UC-05, UC-51)
+
+package "Controllers" {
+    class AuthController <<Controller>> {
+        +register(req: RegisterRequest): RedirectResponse
+        +login(req: LoginRequest): RedirectResponse
+        +logout(req: Request): RedirectResponse
+        +sendResetLink(req: Request): RedirectResponse
+        +resetPassword(req: Request): RedirectResponse
+    }
+    class ProfileController <<Controller>> {
+        +edit(): View
+        +updateProfile(req: ProfileUpdateRequest): RedirectResponse
+        +updatePassword(req: PasswordUpdateRequest): RedirectResponse
+    }
+    class AddressController <<Controller>> {
+        +index(): View
+        +store(req: AddressRequest): RedirectResponse
+        +update(req: AddressRequest, address: UserAddress): RedirectResponse
+        +setDefault(address: UserAddress): RedirectResponse
+        +destroy(address: UserAddress): RedirectResponse
+    }
+    class AdminModerationController <<Controller>> {
+        +index(req: Request): View
+        +suspend(req: Request, target: string, id: int): RedirectResponse
+        +restore(target: string, id: int): RedirectResponse
+    }
+}
+
+package "FormRequests & Policies" {
+    class RegisterRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class LoginRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ProfileUpdateRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class PasswordUpdateRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class AddressRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class AddressPolicy <<Policy>> {
+        +update(user: User, address: UserAddress): boolean
+        +delete(user: User, address: UserAddress): boolean
+    }
+}
+
+package "Services & Notifications" {
+    class AuthService <<Service>> {
+        +register(data: array): User
+        +authenticate(email: string, password: string, request: Request): User
+        +logout(request: Request): void
+        +sendResetLink(email: string): string
+        +generateToken(): string
+        +validateResetToken(token: string, email: string): boolean
+        +resetPassword(email: string, token: string, newPassword: string): boolean
+    }
+    class NotificationService <<Service>> {
+        +sendEmailVerification(user: User): void
+        +sendResetPasswordEmail(user: User, token: string): void
+        +notifyEntityModeration(target: Model, action: string, reason: ?string): void
+    }
+    class StoreStatusNotification <<Notification>> {
+        +via(notifiable): array
+        +toMail(notifiable): MailMessage
+    }
+}
+
+package "Models" {
+    class User <<Model>> {
+        +id: bigint
+        +name: string
+        +email: string
+        -password: string
+        +phone: string
+        +role: enum('admin','seller','buyer')
+        +avatar: string
+        +is_active: boolean
+        +email_verified_at: datetime
+        +addresses(): HasMany
+        +auditLogs(): HasMany
+        +notifications(): HasMany
+        +updatePassword(userId: int, newPassword: string): boolean
+        +revokeActiveSessions(userId: int): void
+    }
+    class PasswordResetToken <<Model>> {
+        +email: string
+        +token: string
+        +created_at: datetime
+        +updateOrInsert(email: string, hashedToken: string, createdAt: datetime): boolean
+        +findToken(email: string): ?self
+    }
+    class UserAddress <<Model>> {
+        +id: bigint
+        +user_id: bigint
+        +label: string
+        +recipient_name: string
+        +phone: string
+        +province_id: int
+        +city_id: int
+        +district: string
+        +postal_code: string
+        +address_detail: text
+        +is_default: boolean
+        +promoteLatestAddressAsDefault(userId: int): void
+    }
+    class AuditLog <<Model>> {
+        +id: bigint
+        +admin_id: bigint
+        +action: string
+        +target_type: string
+        +target_id: bigint
+        +reason: text
+        +created_at: datetime
+    }
+    class Notification <<Model>> {
+        +id: bigint
+        +user_id: bigint
+        +type: string
+        +data: json
+        +read_at: datetime
+        +created_at: datetime
+    }
+}
+
+AuthController ..> RegisterRequest
+AuthController ..> LoginRequest
+AuthController ..> AuthService
+ProfileController ..> ProfileUpdateRequest
+ProfileController ..> PasswordUpdateRequest
+ProfileController ..> User
+AddressController ..> AddressRequest
+AddressController ..> AddressPolicy
+AddressController ..> UserAddress
+AdminModerationController ..> User
+AdminModerationController ..> AuditLog
+AdminModerationController ..> NotificationService
+
+AuthService ..> User
+AuthService ..> PasswordResetToken
+AuthService ..> NotificationService
+NotificationService ..> Notification
+NotificationService ..> StoreStatusNotification
+
+User "1" *-- "0..*" UserAddress
+User "1" -- "0..*" AuditLog
+User "1" -- "0..*" Notification
+@enduml

@@ -1,0 +1,31 @@
+@startuml Sequence_UC45_Laporan_Efektivitas_Voucher
+skinparam shadowing false
+title Sequence Diagram UC-45: Laporan Efektivitas Voucher & Promosi [RPT-08]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportService" as Service
+participant "Voucher" as VoucherModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/vouchers?start_date=...&end_date=...&status=all|active|ended
+Controller -> Service : getVoucherEffectivenessReport(storeId, filters)
+Service -> VoucherModel : aggregatePerformance(storeId, filters)
+VoucherModel -> DB : SELECT vouchers.*, COUNT(orders.id) as valid_uses,\nSUM(orders.discount_amount) as total_discount_given,\nSUM(orders.subtotal) as gross_revenue_generated\nFROM vouchers LEFT JOIN orders ON ...\nWHERE vouchers.store_id = ? GROUP BY vouchers.id
+DB --> VoucherModel : voucherRows
+VoucherModel --> Service : collection
+
+alt Data voucher kosong
+    Service --> Controller : emptyReport
+    Controller --> Seller : Tampilkan pesan "Belum ada voucher atau transaksi bervoucher"
+else Data voucher ditemukan
+    Service -> Service : calculateVoucherRoi()
+    Service -> Service : buildChartDataset()
+    Service --> Controller : reportData
+    Controller --> Seller : Tampilkan grafik perbandingan voucher & tabel metrik efektivitas
+
+    opt Pemilik Toko ingin ekspor laporan
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

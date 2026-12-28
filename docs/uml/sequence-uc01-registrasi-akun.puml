@@ -1,0 +1,46 @@
+@startuml Sequence_UC01_Registrasi_Akun
+skinparam shadowing false
+title Sequence Diagram UC-01: Registrasi Akun
+
+actor "Pengunjung" as Guest
+participant "RegisterRequest" as Request
+participant "AuthController" as Controller
+participant "AuthService" as Service
+participant "User" as UserModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Guest -> Controller : GET /register
+Controller --> Guest : Tampilkan halaman registrasi
+
+Guest -> Controller : POST /register\n(name, email, phone, password, password_confirmation)
+Controller -> Request : rules() / validate input
+
+alt Format input tidak valid
+    Request --> Controller : ValidationException
+    Controller --> Guest : Redirect back dengan pesan error validasi
+else Format input valid
+    Request --> Controller : validatedData
+    Controller -> Service : register(validatedData)
+    Service -> UserModel : where('email', email)->exists()
+    UserModel -> DB : SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)
+    DB --> UserModel : exists (true/false)
+    UserModel --> Service : boolean
+
+    alt Email sudah terdaftar
+        Service --> Controller : DuplicateEmailException
+        Controller --> Guest : Tampilkan pesan "Email sudah digunakan"
+    else Email tersedia
+        Service -> Service : Hash password (Bcrypt/Argon2), set role = 'buyer' & is_active = true
+        Service -> UserModel : create(userData)
+        UserModel -> DB : INSERT INTO users (...)
+        DB --> UserModel : user record
+        UserModel --> Service : User
+        Service -> Notif : sendEmailVerification(user)
+        Notif --> Service : queued / sent
+        Service -> Service : Buat sesi login terautentikasi & regenerate session
+        Service --> Controller : User
+        Controller --> Guest : Redirect ke beranda / notifikasi verifikasi email
+    end
+end
+@enduml

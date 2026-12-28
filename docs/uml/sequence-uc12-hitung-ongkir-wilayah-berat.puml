@@ -1,0 +1,45 @@
+@startuml Sequence_UC12_Hitung_Ongkir_Wilayah_Berat
+skinparam shadowing false
+title Sequence Diagram UC-12: Hitung Ongkir Wilayah & Berat
+
+actor "Pembeli / CheckoutService" as Caller
+participant "CheckoutController" as Controller
+participant "ShippingService" as Service
+participant "CourierService" as CourierServiceModel
+participant "ShippingRate" as RateModel
+database "Database\n(MySQL)" as DB
+
+Caller -> Controller : POST /checkout/shipping-cost (origin_city_id, destination_city_id, items, courier_service_id)
+Controller -> Service : calculate(originCityId, destinationCityId, items, courierServiceId)
+Service -> Service : Hitung total berat (gram) & bulatkan ke atas (kg, min 1 kg)
+
+Service -> CourierServiceModel : where('id', courierServiceId)->where('is_active', true)->with('courier')->firstOrFail()
+CourierServiceModel -> DB : SELECT * FROM courier_services JOIN couriers ON ... WHERE id = ? AND is_active = 1
+DB --> CourierServiceModel : courierService
+CourierServiceModel --> Service : CourierService
+
+Service -> RateModel : findExactRate(originCityId, destinationCityId, courierServiceId)
+RateModel -> DB : SELECT * FROM shipping_rates\nWHERE origin_city_id = ? AND destination_city_id = ? AND courier_service_id = ?
+DB --> RateModel : exactRate / null
+RateModel --> Service : exactRate / null
+
+alt Tarif rute spesifik tersedia
+    Service -> Service : pricePerKg = exactRate.price_per_kg
+else Tarif rute spesifik tidak tersedia
+    Service -> RateModel : findFallbackProvinceOrDefaultRate(originProvinceId, destProvinceId, courierServiceId)
+    RateModel -> DB : SELECT * FROM shipping_rates WHERE fallback criteria LIMIT 1
+    DB --> RateModel : fallbackRate / null
+    RateModel --> Service : fallbackRate / null
+
+    alt Tarif fallback tidak tersedia
+        Service --> Controller : ShippingRouteUnavailableException
+        Controller --> Caller : Kembalikan status "Layanan kurir tidak tersedia untuk rute ini"
+    else Tarif fallback tersedia
+        Service -> Service : pricePerKg = fallbackRate.price_per_kg
+    end
+end
+
+Service -> Service : shippingCost = weightKg * pricePerKg
+Service --> Controller : {shipping_cost, weight_kg, etd_days}
+Controller --> Caller : Kembalikan nilai ongkos kirim dan estimasi hari pengiriman
+@enduml

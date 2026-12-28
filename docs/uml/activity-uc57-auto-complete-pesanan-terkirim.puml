@@ -1,0 +1,43 @@
+@startuml UC57_Auto_Complete_Pesanan_Terkirim
+skinparam shadowing false
+title Activity Diagram UC-57: Auto-Complete Pesanan Terkirim (H+N Hari)
+
+|Laravel Scheduler|
+start
+:Cron job menjalankan AutoCompleteShippedOrdersCommand\n(`orders:auto-complete`) setiap hari (atau setiap jam);
+
+|Database (MySQL)|
+:Query daftar orders dengan status = 'shipped'\ndan shipped_at <= now() - N hari (mis. 7 hari)\nyang tidak memiliki tiket komplain aktif;
+
+|Sistem (Laravel)|
+if (Ada pesanan memenuhi syarat?) then (Tidak)
+  :Catat log "0 pesanan selesai otomatis";
+  stop
+else (Ya)
+  repeat
+    :Ambil order berikutnya;
+    :Mulai DB::transaction();
+    |Database (MySQL)|
+    :Kunci baris order (SELECT ... FOR UPDATE);
+    |Sistem (Laravel)|
+    if (Status masih 'shipped' dan tidak ada komplain?) then (Ya)
+      :Hitung net_amount untuk penjual;
+      |Database (MySQL)|
+      :Update order status = 'completed', completed_at = now();
+      :Kunci baris stores FOR UPDATE, tambah stores.balance += net_amount,\nserta catat mutasi kredit ke store_balance_logs;
+      :Increment sold_count produk terkait;
+      :Commit DB::transaction();
+      |Sistem (Laravel)|
+      fork
+        :Kirim notifikasi ke Pembeli (pesanan otomatis selesai, silakan ulas);
+      fork again
+        :Kirim notifikasi ke Penjual (saldo penjualan telah masuk);
+      end fork
+    else (Tidak)
+      |Database (MySQL)|
+      :Rollback DB::transaction();
+    endif
+  repeat while (Masih ada pesanan berikutnya?) is (Ya) not (Tidak)
+  stop
+endif
+@enduml

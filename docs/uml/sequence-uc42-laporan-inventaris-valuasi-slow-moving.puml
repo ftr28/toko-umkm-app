@@ -1,0 +1,38 @@
+@startuml Sequence_UC42_Laporan_Inventaris_Valuasi_SlowMoving
+skinparam shadowing false
+title Sequence Diagram UC-42: Laporan Inventaris, Valuasi Stok & Slow-Moving [RPT-05]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportService" as Service
+participant "Product" as ProductModel
+participant "OrderItem" as OrderItemModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/inventory?category_id=...&stock_status=...&slow_days=30
+Controller -> Service : getInventoryValuationReport(storeId, filters)
+
+Service -> ProductModel : where('store_id', storeId)->with('variants')->get()
+ProductModel -> DB : SELECT * FROM products LEFT JOIN product_variants WHERE store_id = ?
+DB --> ProductModel : products
+
+Service -> OrderItemModel : getSoldQtyLastNDays(storeId, slowDays)
+OrderItemModel -> DB : SELECT product_id, SUM(quantity) FROM order_items JOIN orders ON ...\nWHERE orders.store_id = ? AND orders.paid_at >= NOW() - INTERVAL ? DAY GROUP BY product_id
+DB --> OrderItemModel : recentSalesMap
+
+alt Toko belum memiliki produk terdaftar
+    Service --> Controller : emptyInventory
+    Controller --> Seller : Tampilkan pesan "Toko belum memiliki produk terdaftar"
+else Data produk tersedia
+    Service -> Service : classifyStockStatus()
+    Service -> Service : calculateInventoryValuation()
+    Service -> Service : markSlowMovingProducts()
+    Service -> Service : buildChartDataset()
+    Service --> Controller : inventoryReport
+    Controller --> Seller : Tampilkan grafik status stok, total nilai aset, tabel inventaris, & tab Slow-Moving
+
+    opt Pemilik Toko ingin ekspor laporan
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

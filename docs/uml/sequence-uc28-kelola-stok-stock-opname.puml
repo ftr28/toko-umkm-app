@@ -1,0 +1,56 @@
+@startuml Sequence_UC28_Kelola_Stok_Stock_Opname
+skinparam shadowing false
+title Sequence Diagram UC-28: Kelola Stok & Stock Opname
+
+actor "Pemilik Toko" as Seller
+participant "SellerStockController" as Controller
+participant "StockAdjustmentRequest" as Request
+participant "ProductPolicy" as Policy
+participant "StockService" as StockService
+participant "Product" as ProductModel
+participant "ProductVariant" as VariantModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/stocks
+Controller -> ProductModel : where('store_id', storeId)->with('variants')->get()
+ProductModel -> DB : SELECT * FROM products & product_variants WHERE store_id = ?
+DB --> ProductModel : stockList
+Controller --> Seller : Tampilkan daftar produk/varian beserta stok & min_stock
+
+Seller -> Controller : POST /seller/stocks/adjust (product_id, variant_id, type: in/adjustment, qty_value, notes)
+Controller -> Policy : update(authUser, product)
+Policy --> Controller : authorized
+Controller -> Request : rules() / validate type, qty_value & notes
+
+alt Input tidak valid
+    Request --> Controller : ValidationException
+    Controller --> Seller : Tampilkan pesan error validasi
+else Input valid
+    Request --> Controller : validatedData
+    Controller -> StockService : adjustStock(product, variantId, type, qtyValue, notes, sellerId)
+    StockService -> DB : DB::beginTransaction()
+
+    alt Ada variant_id
+        StockService -> VariantModel : where('id', variantId)->lockForUpdate()->first()
+        VariantModel -> DB : SELECT * FROM product_variants WHERE id = ? FOR UPDATE
+        DB --> VariantModel : lockedTarget (stock_before)
+    else Produk tunggal
+        StockService -> ProductModel : where('id', product.id)->lockForUpdate()->first()
+        ProductModel -> DB : SELECT * FROM products WHERE id = ? FOR UPDATE
+        DB --> ProductModel : lockedTarget (stock_before)
+    end
+
+    StockService -> StockService : hitung quantity selisih & stock_after
+    StockService -> DB : UPDATE products / product_variants SET stock = stock_after
+    StockService -> StockService : recordMutation(type, qty, stock_before, stock_after, 'opname', notes) [UC-29]
+    StockService -> DB : INSERT INTO stock_mutations (...)
+
+    opt stock_after <= min_stock
+        StockService -> StockService : evaluateLowStock(product, variantId, stock_after) [UC-30]
+    end
+
+    StockService -> DB : DB::commit()
+    StockService --> Controller : stockMutation
+    Controller --> Seller : Tampilkan notifikasi stok berhasil diperbarui & histori mutasi baru
+end
+@enduml

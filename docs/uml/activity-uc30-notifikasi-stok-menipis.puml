@@ -1,0 +1,29 @@
+@startuml UC30_Notifikasi_Stok_Menipis
+skinparam shadowing false
+title Activity Diagram UC-30: Notifikasi Stok Menipis (Low-Stock Alert)
+
+|Sistem (Laravel)|
+start
+:Dipicu setelah mutasi stok keluar/penyesuaian (UC-29);
+:Bandingkan stok terkini (stock_after) dengan ambang min_stock produk;
+
+if (stock_after <= min_stock?) then (Tidak)
+  stop
+else (Ya)
+  if (stock_after == 0?) then (Ya)
+    :Tetapkan tingkat peringatan = "STOK HABIS (Kritis)";
+  else (Tidak)
+    :Tetapkan tingkat peringatan = "STOK MENIPIS";
+  endif
+
+  |Database (MySQL)|
+  :Cek apakah notifikasi serupa yang belum dibaca\nuntuk produk/varian ini sudah dikirim hari ini;
+
+  if (Sudah ada notifikasi aktif hari ini?) then (Tidak)
+    :Simpan notifikasi ke tabel notifications untuk Pemilik Toko;
+    |Sistem (Laravel)|
+    :Kirim email / badge alert pada Dashboard Seller (RPT-01 & RPT-05);
+  endif
+  stop
+endif
+@enduml

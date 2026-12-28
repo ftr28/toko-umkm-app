@@ -1,0 +1,53 @@
+@startuml Sequence_UC50_Verifikasi_Pembayaran_Manual
+skinparam shadowing false
+title Sequence Diagram UC-50: Verifikasi Pembayaran Transfer Manual
+
+actor "Admin Platform" as Admin
+participant "AdminPaymentController" as Controller
+participant "PaymentService" as PaymentService
+participant "Payment" as PaymentModel
+participant "Order" as OrderModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/payments/manual-pending
+Controller -> PaymentModel : scopePendingManualVerification()->with(['orders.buyer', 'orders.store'])->paginate(20)
+PaymentModel -> DB : SELECT payments.* FROM payments JOIN orders ON ...\nWHERE payments.method = 'manual_transfer' AND payments.status = 'pending'\nAND orders.status = 'awaiting_verification'
+DB --> PaymentModel : pendingPayments
+Controller --> Admin : Tampilkan daftar pembayaran menunggu verifikasi
+
+Admin -> Controller : GET /admin/payments/{id}
+Controller --> Admin : Tampilkan preview bukti transfer, nominal, & data mutasi
+
+alt Bukti transfer sah & dana sudah masuk
+    Admin -> Controller : POST /admin/payments/{id}/approve
+    Controller -> PaymentService : approveManualPayment(payment)
+    PaymentService -> DB : DB::beginTransaction()
+    PaymentService -> PaymentModel : update(['status' => 'paid', 'paid_at' => now()])
+    PaymentModel -> DB : UPDATE payments SET status = 'paid', paid_at = NOW() WHERE id = ?
+    PaymentService -> OrderModel : where('payment_group_code', payment.payment_group_code)->update(['status' => 'paid', 'paid_at' => now()])
+    OrderModel -> DB : UPDATE orders SET status = 'paid', paid_at = NOW() WHERE payment_group_code = ?
+    PaymentService -> DB : DB::commit()
+
+    par Notifikasi paralel
+        PaymentService -> Notif : notifyManualPaymentVerified(payment)
+    else
+        PaymentService -> Notif : notifySellersNewPaidOrder(orders)
+    end
+
+    PaymentService --> Controller : approved
+    Controller --> Admin : Tampilkan notifikasi "Pembayaran berhasil dikonfirmasi"
+else Bukti transfer tidak sah / ditolak
+    Admin -> Controller : POST /admin/payments/{id}/reject (rejection_note)
+    Controller -> PaymentService : rejectManualPayment(payment, note)
+    PaymentService -> DB : DB::beginTransaction()
+    PaymentService -> PaymentModel : update(['status' => 'failed', 'admin_note' => note])
+    PaymentModel -> DB : UPDATE payments SET status = 'failed', admin_note = ? WHERE id = ?
+    PaymentService -> OrderModel : where('payment_group_code', payment.payment_group_code)->update(['status' => 'pending_payment'])
+    OrderModel -> DB : UPDATE orders SET status = 'pending_payment' WHERE payment_group_code = ?
+    PaymentService -> DB : DB::commit()
+    PaymentService -> Notif : notifyManualPaymentRejected(payment, note)
+    PaymentService --> Controller : rejected
+    Controller --> Admin : Tampilkan status penolakan tersimpan
+end
+@enduml

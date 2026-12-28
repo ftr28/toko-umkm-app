@@ -1,0 +1,51 @@
+@startuml UC03_Reset_Kata_Sandi
+skinparam shadowing false
+title Activity Diagram UC-03: Reset Kata Sandi
+
+|Pengguna|
+start
+:Membuka halaman "Lupa Kata Sandi";
+:Memasukkan alamat email terdaftar;
+:Menekan tombol "Kirim Tautan Reset";
+
+|Sistem (Laravel)|
+:Validasi format email;
+|Database (MySQL)|
+:Cek keberadaan email pada tabel users;
+if (Email terdaftar?) then (Tidak)
+  |Pengguna|
+  :Tampilkan notifikasi generik\n(mencegah enumerasi akun);
+  stop
+else (Ya)
+  |Sistem (Laravel)|
+  :Generate token reset acak & simpan hash token\nke tabel password_reset_tokens;
+  :Kirim email berisi tautan reset (berlaku 60 menit);
+  |Pengguna|
+  :Membuka tautan reset dari email;
+  |Sistem (Laravel)|
+  :Validasi token dan masa berlaku;
+  if (Token valid & belum kedaluwarsa?) then (Tidak)
+    |Pengguna|
+    :Tampilkan pesan "Token tidak valid atau kedaluwarsa";
+    stop
+  else (Ya)
+    |Pengguna|
+    :Mengisi password baru dan konfirmasi password;
+    :Menekan "Simpan Password Baru";
+    |Sistem (Laravel)|
+    :Validasi kekuatan & kecocokan password baru;
+    if (Password valid?) then (Tidak)
+      |Pengguna|
+      :Tampilkan error validasi password;
+      stop
+    else (Ya)
+      |Database (MySQL)|
+      :Update hash password pada tabel users;
+      :Hapus token dari password_reset_tokens;
+      |Pengguna|
+      :Tampilkan pesan sukses & redirect ke halaman login;
+      stop
+    endif
+  endif
+endif
+@enduml

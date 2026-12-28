@@ -1,0 +1,42 @@
+@startuml UC48_Verifikasi_Pengajuan_Toko_UMKM
+skinparam shadowing false
+title Activity Diagram UC-48: Verifikasi Pengajuan Toko UMKM
+
+|Admin Platform|
+start
+:Membuka menu "Verifikasi Toko UMKM";
+
+|Database (MySQL)|
+:Ambil daftar pengajuan toko berstatus 'pending' dari tabel stores;
+
+|Admin Platform|
+:Memilih salah satu pengajuan toko;
+:Memeriksa profil usaha, alamat pengiriman, rekening bank,\ndan dokumen identitas/NIB yang diunggah;
+
+if (Data dan dokumen memenuhi syarat?) then (Setujui / Approve)
+  :Menekan tombol "Setujui Toko";
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Update stores.status = 'active', verified_at = now(), is_open = true;
+  :Update users.role pemilik toko menjadi 'seller';
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  :Kirim notifikasi & email persetujuan ke Pemilik Toko;
+  |Admin Platform|
+  :Tampilkan notifikasi "Toko UMKM berhasil diaktifkan";
+  stop
+else (Tolak / Reject)
+  |Admin Platform|
+  :Menekan "Tolak Pengajuan" dan mengisi catatan alasan penolakan;
+  |Sistem (Laravel)|
+  :Validasi catatan penolakan wajib diisi;
+  |Database (MySQL)|
+  :Update stores.status = 'rejected' beserta catatan alasan;
+  |Sistem (Laravel)|
+  :Kirim notifikasi & alasan penolakan ke calon Pemilik Toko;
+  |Admin Platform|
+  :Tampilkan notifikasi "Pengajuan toko ditolak";
+  stop
+endif
+@enduml

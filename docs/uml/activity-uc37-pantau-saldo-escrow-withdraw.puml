@@ -1,0 +1,50 @@
+@startuml UC37_Pantau_Saldo_Escrow_Withdraw
+skinparam shadowing false
+title Activity Diagram UC-37: Pantau Saldo Escrow & Ajukan Withdraw
+
+|Pemilik Toko|
+start
+:Membuka menu "Keuangan & Saldo Toko";
+
+|Database (MySQL)|
+:Ambil saldo tersedia (stores.balance), hitung total dana tertahan\n(pesanan berstatus paid/processing/shipped/disputed),\nmutasi store_balance_logs, dan riwayat pengajuan withdrawals;
+
+|Pemilik Toko|
+:Melihat ringkasan saldo tersedia, dana tertahan, dan riwayat mutasi;
+if (Ingin mengajukan pencairan dana?) then (Tidak)
+  stop
+else (Ya)
+  :Memasukkan nominal penarikan (withdraw) & memeriksa rekening bank tujuan;
+  :Menekan "Ajukan Pencairan Dana";
+  |Sistem (Laravel)|
+  :Validasi nominal >= batas minimum withdraw (mis. Rp 50.000)\ndan rekening bank toko sudah terisi;
+  if (Format & rekening valid?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Mulai DB::transaction();
+    :Kunci baris toko dengan SELECT stores FOR UPDATE;
+    |Sistem (Laravel)|
+    if (stores.balance >= nominal_withdraw?) then (Tidak)
+      |Database (MySQL)|
+      :Rollback DB::transaction();
+      |Pemilik Toko|
+      :Tampilkan pesan "Saldo tersedia tidak mencukupi";
+      stop
+    else (Ya)
+      |Database (MySQL)|
+      :Kurangi stores.balance -= nominal_withdraw (reservasi dana);
+      :Catat mutasi debit pada tabel store_balance_logs;
+      :Insert pengajuan ke tabel withdrawals (status = 'pending');
+      :Commit DB::transaction();
+      |Sistem (Laravel)|
+      :Kirim notifikasi pengajuan withdraw ke Admin Platform (UC-53);
+      |Pemilik Toko|
+      :Tampilkan notifikasi "Pengajuan pencairan dana berhasil dikirim";
+      stop
+    endif
+  endif
+endif
+@enduml

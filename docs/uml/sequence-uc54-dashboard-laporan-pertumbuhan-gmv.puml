@@ -1,0 +1,43 @@
+@startuml Sequence_UC54_Dashboard_Laporan_Pertumbuhan_GMV
+skinparam shadowing false
+title Sequence Diagram UC-54: Dashboard & Laporan Pertumbuhan Platform (GMV) [RPT-11]
+
+actor "Admin Platform" as Admin
+participant "AdminReportController" as Controller
+participant "ReportService" as Service
+participant "Order" as OrderModel
+participant "Store" as StoreModel
+participant "User" as UserModel
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/reports/growth?period=...&category_id=...&city_id=...
+Controller -> Controller : ensureAdminRole()
+Controller -> Service : getPlatformGrowthReport(filters)
+
+par Agregasi KPI & Grafik Pertumbuhan Platform
+    Service -> OrderModel : getPlatformGmvAndCommissionKpi(filters)
+    OrderModel -> DB : SELECT SUM(total_amount) as total_gmv, SUM(platform_fee) as total_commission,\nCOUNT(*) as total_orders FROM orders WHERE status IN ('paid','processing','shipped','completed')
+    Service -> StoreModel : getStoreCountsByStatus()
+    StoreModel -> DB : SELECT status, COUNT(*) FROM stores GROUP BY status
+    Service -> UserModel : getActiveBuyersCount()
+    UserModel -> DB : SELECT COUNT(*) FROM users WHERE role = 'buyer' AND is_active = 1
+else
+    Service -> OrderModel : getMonthlyGmvTrend(filters)
+    OrderModel -> DB : SELECT DATE_FORMAT(paid_at, '%Y-%m') as month, SUM(total_amount) FROM orders GROUP BY month
+else
+    Service -> OrderModel : getGmvByGlobalCategory(filters)
+    OrderModel -> DB : SELECT categories.name, SUM(order_items.subtotal) FROM order_items JOIN products ... GROUP BY categories.id
+else
+    Service -> OrderModel : getGmvByStoreCity(filters)
+    OrderModel -> DB : SELECT stores.city_id, COUNT(DISTINCT stores.id), SUM(orders.total_amount) FROM orders JOIN stores ... GROUP BY city_id
+end
+
+Service -> Service : buildChartDataset()
+Service -> Service : getTopPerformingStores()
+Service --> Controller : growthReport
+Controller --> Admin : Tampilkan Dashboard KPI, tren GMV, distribusi kategori/kota, & toko teratas
+
+opt Admin ingin ekspor laporan pertumbuhan
+    Admin -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+end
+@enduml

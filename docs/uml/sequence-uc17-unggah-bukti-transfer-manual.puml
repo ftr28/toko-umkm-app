@@ -1,0 +1,36 @@
+@startuml Sequence_UC17_Unggah_Bukti_Transfer_Manual
+skinparam shadowing false
+title Sequence Diagram UC-17: Unggah Bukti Transfer Manual
+
+actor "Pembeli" as Buyer
+participant "PaymentController" as Controller
+participant "ManualPaymentRequest" as Request
+participant "PaymentService" as Service
+participant "Payment" as PaymentModel
+participant "Order" as OrderModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /payments/{code}/manual (bank_name, account_name, proof_file)
+Controller -> Request : rules() / validate input & proof_file MIME max 2MB
+
+alt Validasi tidak lolos
+    Request --> Controller : ValidationException
+    Controller --> Buyer : Tampilkan pesan error validasi file/input
+else Validasi lolos
+    Request --> Controller : validatedData
+    Controller -> Service : submitManualProof(paymentGroupCode, validatedData, file)
+    Service -> Service : Simpan file bukti bayar ke storage/payment-proofs
+    Service -> DB : DB::transaction()
+    Service -> PaymentModel : updateOrCreate(method='manual_transfer', proof_image=path, status='pending')
+    PaymentModel -> DB : INSERT/UPDATE payments
+    DB --> PaymentModel : payment
+    Service -> OrderModel : where('payment_group_code', code)->update(['status' => 'awaiting_verification'])
+    OrderModel -> DB : UPDATE orders SET status = 'awaiting_verification' WHERE payment_group_code = ?
+    DB --> OrderModel : updated
+    Service -> DB : DB::commit()
+    Service -> Notif : notifyManualPaymentUploaded(payment) [UC-50]
+    Service --> Controller : payment
+    Controller --> Buyer : Tampilkan status "Menunggu Verifikasi Pembayaran"
+end
+@enduml

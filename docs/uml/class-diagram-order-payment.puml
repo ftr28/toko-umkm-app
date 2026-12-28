@@ -1,0 +1,193 @@
+@startuml TokoKita_Class_Diagram_Order_Payment
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+    HeaderBackgroundColor #FFF7ED
+    ArrowColor #475569
+    FontSize 11
+}
+
+title Class Diagram Pendukung 3: Modul Keranjang, Split Checkout, Pembayaran & Scheduler (UC-10..UC-21, UC-50, UC-56..UC-58)
+
+package "Controllers & Commands" {
+    class CartController <<Controller>> {
+        +index(): View
+        +store(req: Request): RedirectResponse
+        +update(req: Request, item: CartItem): JsonResponse
+        +destroy(item: CartItem): RedirectResponse
+        +validateItemAvailability(product: Product, variantId: ?int, qty: int): boolean
+        +groupCartItemsByStore(cart: Cart): Collection
+    }
+    class CheckoutController <<Controller>> {
+        +index(req: Request): View
+        +calculateShipping(req: Request): JsonResponse
+        +applyVoucher(req: Request): JsonResponse
+        +store(req: Request): RedirectResponse
+        +groupSelectedItemsByStore(cartItems: Collection): Collection
+    }
+    class PaymentController <<Controller>> {
+        +show(code: string): View
+        +createSnapToken(code: string): JsonResponse
+        +handleWebhook(req: Request): Response
+        +uploadManualProof(req: ManualPaymentRequest, code: string): RedirectResponse
+    }
+    class BuyerOrderController <<Controller>> {
+        +index(req: Request): View
+        +show(orderNumber: string): View
+        +downloadInvoice(orderNumber: string): Response
+        +cancel(req: Request, orderNumber: string): RedirectResponse
+        +confirmReceived(orderNumber: string): RedirectResponse
+        +buildOrderTimeline(order: Order): array
+        +resolveInvoiceWatermark(order: Order): string
+    }
+    class AdminPaymentController <<Controller>> {
+        +index(): View
+        +approve(payment: Payment): RedirectResponse
+        +reject(req: Request, payment: Payment): RedirectResponse
+    }
+    class CancelExpiredOrdersCommand <<Command>> {
+        #signature: string
+        +handle(orderService: OrderService): int
+    }
+    class AutoCompleteShippedOrdersCommand <<Command>> {
+        #signature: string
+        +handle(orderService: OrderService): int
+    }
+}
+
+package "FormRequests & Policies" {
+    class ManualPaymentRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class OrderPolicy <<Policy>> {
+        +view(user: User, order: Order): boolean
+        +viewInvoice(user: User, order: Order): boolean
+        +cancel(user: User, order: Order): boolean
+        +confirmReceived(user: User, order: Order): boolean
+    }
+}
+
+package "Services & External" {
+    class CheckoutService <<Service>> {
+        +processMultiStoreCheckout(buyer: User, payload: array): string
+        +generateUniqueOrderNumber(): string
+        +assignPaymentGroupCode(orders: Collection): string
+    }
+    class ShippingService <<Service>> {
+        +calculate(originCityId: int, destCityId: int, items: Collection, courierServiceId: int): array
+    }
+    class VoucherService <<Service>> {
+        +validateAndCalculate(storeId: int, code: string, subtotal: decimal): array
+        +applyAndIncrementQuota(storeId: int, code: string, subtotal: decimal): decimal
+    }
+    class StockService <<Service>> {
+        +lockAndDeductStock(items: Collection, orderRef: string): void
+        +restoreStockForOrder(order: Order): void
+        +restoreStockForOrders(orders: Collection): void
+    }
+    class PaymentService <<Service>> {
+        +isPaymentExpired(orders: Collection): boolean
+        +createSnapTransaction(paymentGroupCode: string): string
+        +handleWebhook(payload: array): void
+        +verifySignatureSHA512(orderId: string, statusCode: string, amount: string, serverKey: string): boolean
+        +submitManualProof(code: string, data: array, file: UploadedFile): Payment
+        +approveManualPayment(payment: Payment): void
+        +rejectManualPayment(payment: Payment, note: string): void
+    }
+    class OrderService <<Service>> {
+        +cancelPendingOrder(order: Order, reason: string): Order
+        +completeOrder(order: Order): Order
+        +cancelExpiredOrders(): int
+        +autoCompleteShippedOrders(): int
+    }
+    class EscrowService <<Service>> {
+        +releaseFundsToStore(order: Order): decimal
+    }
+    class PdfService <<Service>> {
+        +renderViewToPdf(view: string, data: array, filename: string): Response
+    }
+    class MidtransGateway <<External>> {
+        +createSnapToken(params: array): array
+        +verifyWebhookSignature(payload: array): boolean
+    }
+}
+
+package "Models" {
+    class Cart <<Model>>
+    class CartItem <<Model>> {
+        +addOrIncrementItem(cartId: int, productId: int, variantId: ?int, qty: int): self
+    }
+    class Courier <<Model>>
+    class CourierService <<Model>>
+    class ShippingRate <<Model>> {
+        +findExactRate(origin: int, dest: int, serviceId: int): ?self
+        +findFallbackProvinceOrDefaultRate(origProv: int, destProv: int, serviceId: int): ?self
+    }
+    class Voucher <<Model>> {
+        +incrementUsedCountAtomically(voucherId: int): int
+        +decrementUsedCount(voucherId: int): int
+    }
+    class Order <<Model>> {
+        +payment_group_code: string
+        +courier_service_id: bigint
+        +getExpiredPendingOrders(hours: int): Collection
+        +eligibleForAutoComplete(daysN: int): Collection
+        +scopeFilterByStatus(query, status: ?string): Builder
+        +updateOrdersStatusByGroup(groupCode: string, status: string): int
+        +cancelOrdersByGroup(groupCode: string): int
+    }
+    class OrderItem <<Model>>
+    class Payment <<Model>> {
+        +payment_group_code: string
+        +scopePendingManualVerification(query): Builder
+    }
+    class StoreBalanceLog <<Model>>
+}
+
+CartController ..> Cart
+CartController ..> CartItem
+CheckoutController ..> CheckoutService
+CheckoutController ..> ShippingService
+CheckoutController ..> VoucherService
+CheckoutService ..> StockService
+CheckoutService ..> ShippingService
+CheckoutService ..> VoucherService
+CheckoutService ..> Order
+CheckoutService ..> OrderItem
+CheckoutService ..> CartItem
+ShippingService ..> CourierService
+ShippingService ..> ShippingRate
+VoucherService ..> Voucher
+
+PaymentController ..> ManualPaymentRequest
+PaymentController ..> PaymentService
+AdminPaymentController ..> PaymentService
+PaymentService ..> Payment
+PaymentService ..> Order
+PaymentService ..> StockService
+PaymentService ..> MidtransGateway
+
+BuyerOrderController ..> OrderPolicy
+BuyerOrderController ..> OrderService
+BuyerOrderController ..> PdfService
+CancelExpiredOrdersCommand ..> OrderService : cancelExpiredOrders()
+AutoCompleteShippedOrdersCommand ..> OrderService : autoCompleteShippedOrders()
+OrderService ..> Order
+OrderService ..> Payment
+OrderService ..> Voucher
+OrderService ..> StockService
+OrderService ..> EscrowService
+EscrowService ..> StoreBalanceLog
+
+Cart "1" *-- "0..*" CartItem
+Courier "1" *-- "1..*" CourierService
+CourierService "1" *-- "1..*" ShippingRate
+Order "1" *-- "1..*" OrderItem
+Order "0..*" --> "0..1" Voucher
+Order "0..*" --> "0..1" CourierService
+Order "0..1" -- "0..*" StoreBalanceLog
+Payment "0..1" -- "1..*" Order : melunasi via payment_group_code >
+@enduml

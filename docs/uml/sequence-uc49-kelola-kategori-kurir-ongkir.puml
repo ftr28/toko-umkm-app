@@ -1,0 +1,50 @@
+@startuml Sequence_UC49_Kelola_Kategori_Kurir_Ongkir
+skinparam shadowing false
+title Sequence Diagram UC-49: Kelola Kategori Global, Kurir & Tarif Ongkir
+
+actor "Admin Platform" as Admin
+participant "AdminMasterController" as Controller
+participant "Category" as CategoryModel
+participant "Courier" as CourierModel
+participant "CourierService" as CourierServiceModel
+participant "ShippingRate" as RateModel
+participant "Cache" as Cache
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/master-data
+Controller --> Admin : Tampilkan menu "Master Data Platform"
+
+alt Kelola Kategori Produk Global
+    Admin -> Controller : POST/PUT/DELETE /admin/categories (...)
+    Controller -> Controller : Validasi input kategori & generateUniqueSlug()
+
+    alt Hapus kategori yang masih memiliki produk terkait
+        Controller -> CategoryModel : products()->exists()
+        CategoryModel -> DB : SELECT EXISTS(SELECT 1 FROM products WHERE category_id = ?)
+        DB --> CategoryModel : true
+        Controller --> Admin : Tolak penghapusan & minta pindahkan produk terlebih dahulu
+    else Simpan / Ubah / Hapus kategori aman
+        Controller -> CategoryModel : save / update / delete
+        CategoryModel -> DB : INSERT / UPDATE / DELETE categories
+        DB --> CategoryModel : ok
+        Controller -> Cache : forget('categories.active')
+        Controller --> Admin : Tampilkan daftar kategori terbaru
+    end
+else Kelola Kurir & Matriks Tarif Ongkir Wilayah
+    Admin -> Controller : POST/PUT /admin/shipping-rates (courier_id, service_name, origin_city_id, dest_city_id, price_per_kg, etd)
+    Controller -> Controller : Validasi price_per_kg >= 0 & keunikan rute layanan
+
+    alt Validasi tidak lolos
+        Controller --> Admin : Tampilkan pesan error validasi
+    else Validasi lolos
+        Controller -> CourierModel : updateOrCreate(courierData)
+        CourierModel -> DB : INSERT/UPDATE couriers
+        Controller -> CourierServiceModel : updateOrCreate(courier.id, serviceData)
+        CourierServiceModel -> DB : INSERT/UPDATE courier_services
+        Controller -> RateModel : updateOrCreate(courier_service_id, routeData, price_per_kg, etd)
+        RateModel -> DB : INSERT/UPDATE shipping_rates
+        DB --> RateModel : saved
+        Controller --> Admin : Tampilkan notifikasi "Master kurir & tarif ongkir diperbarui"
+    end
+end
+@enduml

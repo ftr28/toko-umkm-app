@@ -1,0 +1,244 @@
+@startuml TokoKita_UseCase_Diagram
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam usecase {
+    BackgroundColor #F8FAFC
+    BorderColor #334155
+    ArrowColor #475569
+    FontSize 11
+}
+skinparam actor {
+    BackgroundColor #EFF6FF
+    BorderColor #1E40AF
+    FontSize 12
+}
+
+title Use Case Diagram Sistem E-Commerce UMKM "TokoKita"
+
+' =========================
+' AKTOR UTAMA (KIRI)
+' =========================
+actor "Pengunjung\n(Guest)" as Guest
+actor "Pembeli\n(Buyer)" as Buyer
+actor "Pemilik Toko\n(Seller UMKM)" as Seller
+actor "Admin Platform" as Admin
+
+' Pewarisan Aktor
+Buyer --|> Guest
+
+' =========================
+' AKTOR SEKUNDER (KANAN)
+' =========================
+actor "Payment Gateway\n(Midtrans Sandbox)" as PaymentGateway <<System>>
+actor "Laravel Scheduler\n(Cron Job)" as Scheduler <<System>>
+
+' =========================
+' BATAS SISTEM
+' =========================
+rectangle "Sistem E-Commerce TokoKita" {
+
+    package "1. Autentikasi & Manajemen Akun" {
+        usecase "UC-01\nRegistrasi Akun" as UC01
+        usecase "UC-02\nLogin & Logout" as UC02
+        usecase "UC-03\nReset Kata Sandi" as UC03
+        usecase "UC-04\nKelola Profil & Password" as UC04
+        usecase "UC-05\nKelola Alamat Pengiriman" as UC05
+    }
+
+    package "2. Eksplorasi Katalog & Storefront" {
+        usecase "UC-06\nLihat Beranda & Katalog" as UC06
+        usecase "UC-07\nCari & Filter Produk" as UC07
+        usecase "UC-08\nLihat Detail Produk & Ulasan" as UC08
+        usecase "UC-09\nLihat Storefront Toko" as UC09
+    }
+
+    package "3. Keranjang, Checkout & Pembayaran" {
+        usecase "UC-10\nKelola Keranjang Multi-Toko" as UC10
+        usecase "UC-11\nCheckout Multi-Toko\n(Split Order)" as UC11
+        usecase "UC-12\nHitung Ongkir Wilayah & Berat" as UC12
+        usecase "UC-13\nKlaim / Pakai Voucher Toko" as UC13
+        usecase "UC-14\nKunci & Kurangi Stok Atomik" as UC14
+        usecase "UC-15\nPilih & Lakukan Pembayaran" as UC15
+        usecase "UC-16\nBayar via Payment Gateway\n(VA / QRIS / E-Wallet)" as UC16
+        usecase "UC-17\nUnggah Bukti Transfer Manual" as UC17
+        usecase "UC-18\nCetak / Unduh Invoice (PDF)\n[RPT-10]" as UC18
+    }
+
+    package "4. Pelacakan, Ulasan & Komplain Pembeli" {
+        usecase "UC-19\nLacak Status & Resi Pesanan" as UC19
+        usecase "UC-20\nBatalkan Pesanan Belum Bayar" as UC20
+        usecase "UC-21\nKonfirmasi Pesanan Diterima" as UC21
+        usecase "UC-22\nBeri Rating & Ulasan Produk" as UC22
+        usecase "UC-23\nAjukan Komplain / Retur" as UC23
+    }
+
+    package "5. Manajemen Toko, Produk & Inventaris" {
+        usecase "UC-24\nAjukan Pembukaan Toko UMKM" as UC24
+        usecase "UC-25\nKelola Profil & Status\nBuka/Tutup Toko" as UC25
+        usecase "UC-26\nKelola Etalase Toko" as UC26
+        usecase "UC-27\nKelola Produk, Foto & Varian" as UC27
+        usecase "UC-28\nKelola Stok & Stock Opname" as UC28
+        usecase "UC-29\nCatat Mutasi Kartu Stok" as UC29
+        usecase "UC-30\nNotifikasi Stok Menipis\n(Low-Stock Alert)" as UC30
+        usecase "UC-31\nKelola Voucher & Promo Toko" as UC31
+    }
+
+    package "6. Pemrosesan Pesanan, Ulasan & Escrow Toko" {
+        usecase "UC-32\nKonfirmasi & Kemas Pesanan" as UC32
+        usecase "UC-33\nCetak Label Pengiriman (PDF)\n[RPT-10]" as UC33
+        usecase "UC-34\nInput Nomor Resi & Kirim" as UC34
+        usecase "UC-35\nBalas Ulasan Pembeli" as UC35
+        usecase "UC-36\nTanggapi Komplain Pesanan" as UC36
+        usecase "UC-37\nPantau Saldo Escrow &\nAjukan Withdraw" as UC37
+    }
+
+    package "7. Pelaporan & Analitik Penjual (Seller)" {
+        usecase "UC-38\nDashboard Kinerja & Grafik\n[RPT-01]" as UC38
+        usecase "UC-39\nLaporan Penjualan Periodik\n[RPT-02]" as UC39
+        usecase "UC-40\nLaporan Rincian Transaksi\n[RPT-03]" as UC40
+        usecase "UC-41\nLaporan Produk Terlaris\n[RPT-04]" as UC41
+        usecase "UC-42\nLaporan Inventaris, Valuasi\n& Slow-Moving [RPT-05]" as UC42
+        usecase "UC-43\nLaporan Mutasi / Kartu Stok\n[RPT-06]" as UC43
+        usecase "UC-44\nLaporan Pelanggan & Loyalitas\n[RPT-07]" as UC44
+        usecase "UC-45\nLaporan Efektivitas Voucher\n[RPT-08]" as UC45
+        usecase "UC-46\nLaporan Keuangan & Withdraw\n[RPT-09]" as UC46
+        usecase "UC-47\nEkspor Laporan (PDF / Excel)" as UC47
+    }
+
+    package "8. Administrasi & Pelaporan Platform (Admin)" {
+        usecase "UC-48\nVerifikasi Pengajuan Toko UMKM" as UC48
+        usecase "UC-49\nKelola Kategori Global,\nKurir & Tarif Ongkir" as UC49
+        usecase "UC-50\nVerifikasi Pembayaran Manual" as UC50
+        usecase "UC-51\nModerasi Pengguna, Toko\n& Produk" as UC51
+        usecase "UC-52\nMediasi & Putuskan Sengketa\nKomplain" as UC52
+        usecase "UC-53\nProses Pencairan Dana\n(Withdraw) Toko" as UC53
+        usecase "UC-54\nDashboard & Laporan\nPertumbuhan GMV [RPT-11]" as UC54
+        usecase "UC-55\nLaporan Rekonsiliasi Bayar,\nKomisi & Komplain [RPT-12]" as UC55
+    }
+
+    package "9. Otomatisasi Latar Belakang" {
+        usecase "UC-56\nAuto-Cancel Pesanan\nKedaluwarsa (>24 Jam)" as UC56
+        usecase "UC-57\nAuto-Complete Pesanan\nTerkirim (H+N Hari)" as UC57
+        usecase "UC-58\nKembalikan Stok Otomatis" as UC58
+    }
+}
+
+' =========================
+' RELASI PENGUNJUNG (GUEST)
+' =========================
+Guest --> UC01
+Guest --> UC02
+Guest --> UC03
+Guest --> UC06
+Guest --> UC07
+Guest --> UC08
+Guest --> UC09
+
+' =========================
+' RELASI PEMBELI (BUYER)
+' =========================
+Buyer --> UC04
+Buyer --> UC05
+Buyer --> UC10
+Buyer --> UC11
+Buyer --> UC15
+Buyer --> UC18
+Buyer --> UC19
+Buyer --> UC20
+Buyer --> UC21
+Buyer --> UC22
+Buyer --> UC23
+Buyer --> UC24
+
+' =========================
+' RELASI PEMILIK TOKO (SELLER)
+' =========================
+Seller --> UC02
+Seller --> UC03
+Seller --> UC04
+Seller --> UC25
+Seller --> UC26
+Seller --> UC27
+Seller --> UC28
+Seller --> UC31
+Seller --> UC32
+Seller --> UC33
+Seller --> UC34
+Seller --> UC35
+Seller --> UC36
+Seller --> UC37
+Seller --> UC38
+Seller --> UC39
+Seller --> UC40
+Seller --> UC41
+Seller --> UC42
+Seller --> UC43
+Seller --> UC44
+Seller --> UC45
+Seller --> UC46
+
+' =========================
+' RELASI ADMIN PLATFORM
+' =========================
+Admin --> UC02
+Admin --> UC04
+Admin --> UC48
+Admin --> UC49
+Admin --> UC50
+Admin --> UC51
+Admin --> UC52
+Admin --> UC53
+Admin --> UC54
+Admin --> UC55
+
+' =========================
+' RELASI AKTOR SEKUNDER
+' =========================
+UC16 --> PaymentGateway
+Scheduler --> UC56
+Scheduler --> UC57
+
+' =========================
+' RELASI INCLUDE & EXTEND
+' =========================
+' Checkout & Stok
+UC11 ..> UC12 : <<include>>
+UC11 ..> UC14 : <<include>>
+UC14 ..> UC29 : <<include>>
+UC13 ..> UC11 : <<extend>>
+
+' Pembayaran
+UC16 ..> UC15 : <<extend>>
+UC17 ..> UC15 : <<extend>>
+
+' Inventaris & Kartu Stok
+UC28 ..> UC29 : <<include>>
+UC30 ..> UC29 : <<extend>>
+
+' Pembatalan & Otomatisasi
+UC20 ..> UC58 : <<include>>
+UC56 ..> UC58 : <<include>>
+UC58 ..> UC29 : <<include>>
+
+' Ekspor Laporan (Seller & Admin)
+UC47 ..> UC39 : <<extend>>
+UC47 ..> UC40 : <<extend>>
+UC47 ..> UC41 : <<extend>>
+UC47 ..> UC42 : <<extend>>
+UC47 ..> UC43 : <<extend>>
+UC47 ..> UC44 : <<extend>>
+UC47 ..> UC45 : <<extend>>
+UC47 ..> UC46 : <<extend>>
+UC47 ..> UC54 : <<extend>>
+UC47 ..> UC55 : <<extend>>
+
+' Semua fitur terautentikasi memerlukan login (catatan arsitektural)
+note right of UC02
+  Seluruh aksi Pembeli, Pemilik Toko,
+  dan Admin memerlukan autentikasi
+  dan verifikasi hak akses (RBAC).
+end note
+
+@enduml

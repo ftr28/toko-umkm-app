@@ -1,0 +1,34 @@
+@startuml UC54_Dashboard_Laporan_Pertumbuhan_GMV
+skinparam shadowing false
+title Activity Diagram UC-54: Dashboard & Laporan Pertumbuhan Platform (GMV) [RPT-11]
+
+|Admin Platform|
+start
+:Membuka Dashboard Admin / Laporan Pertumbuhan Platform;
+:Memilih filter periode (bulan/tahun), kategori global, dan kota asal toko;
+
+|Sistem (Laravel)|
+:Verifikasi role == 'admin';
+:Panggil ReportService::getPlatformGrowthReport(filters);
+
+|Database (MySQL)|
+fork
+  :Hitung KPI Platform:\n- Total GMV (SUM total_amount orders valid)\n- Total Pendapatan Komisi Platform (SUM platform_fee)\n- Jumlah Toko Aktif vs Pending\n- Jumlah Pembeli & Transaksi Aktif;
+fork again
+  :Agregasi tren GMV & jumlah transaksi per bulan (Line Chart);
+fork again
+  :Agregasi kontribusi GMV per kategori produk global (Bar/Pie Chart);
+fork again
+  :Agregasi sebaran omzet & jumlah toko per kota asal UMKM;
+end fork
+
+|Sistem (Laravel)|
+:Susun dataset grafik Chart.js & tabel ringkasan pertumbuhan platform;
+
+|Admin Platform|
+:Melihat Dashboard KPI, grafik tren GMV, distribusi kategori/kota,\ndan daftar toko dengan omzet tertinggi;
+if (Ingin ekspor laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+endif
+stop
+@enduml

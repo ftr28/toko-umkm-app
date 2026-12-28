@@ -1,0 +1,33 @@
+@startuml UC38_Dashboard_Kinerja_Grafik_Seller
+skinparam shadowing false
+title Activity Diagram UC-38: Dashboard Kinerja & Grafik Toko [RPT-01]
+
+|Pemilik Toko|
+start
+:Membuka halaman utama Dashboard Seller;
+:Memilih rentang periode dashboard\n(7 Hari Terakhir / 30 Hari Terakhir / Bulan Ini);
+
+|Sistem (Laravel)|
+:Verifikasi status toko aktif milik auth.id;
+:Panggil ReportService::getSellerDashboardMetrics(store_id, periode);
+
+|Database (MySQL)|
+fork
+  :Hitung KPI utama pada tabel orders valid\n(paid, processing, shipped, completed):\n- Total Omzet Periode\n- Jumlah Pesanan Baru & Perlu Dikirim\n- Total Item Terjual;
+fork again
+  :Hitung rata-rata rating toko dari reviews produk;
+fork again
+  :Agregasi omzet harian (GROUP BY DATE(paid_at))\nuntuk data Line Chart tren penjualan;
+fork again
+  :Hitung jumlah order per status\nuntuk data Donut Chart komposisi pesanan;
+fork again
+  :Ambil daftar produk dengan stock <= min_stock\n(Low-Stock Alert) & Top-5 produk terlaris;
+end fork
+
+|Sistem (Laravel)|
+:Format seluruh angka KPI ke format mata uang Rupiah\ndan susun payload JSON untuk Chart.js / ApexCharts;
+
+|Pemilik Toko|
+:Melihat kartu KPI, grafik tren penjualan, grafik status pesanan,\nwidget pesanan perlu diproses, dan peringatan stok kritis;
+stop
+@enduml

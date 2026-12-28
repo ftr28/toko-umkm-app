@@ -1,0 +1,30 @@
+@startuml UC18_Cetak_Unduh_Invoice_PDF
+skinparam shadowing false
+title Activity Diagram UC-18: Cetak / Unduh Invoice Digital (PDF) [RPT-10]
+
+|Pembeli|
+start
+:Membuka halaman detail pesanan;
+:Menekan tombol "Unduh Invoice (PDF)";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan (order.buyer_id == auth.id atau Seller terkait);
+if (Berhak mengakses?) then (Tidak)
+  |Pembeli|
+  :Tampilkan error HTTP 403 Forbidden;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Ambil data order, order_items (snapshot harga & produk),\nstore, buyer, dan payment terkait;
+  |Sistem (Laravel)|
+  if (Status order sudah terbayar / bukan pending_payment?) then (Tidak)
+    :Sertakan watermark "BELUM LUNAS" pada template;
+  else (Ya)
+    :Sertakan stempel/status "LUNAS" & tanggal bayar;
+  endif
+  :Render view Blade invoice ke format PDF melalui barryvdh/laravel-dompdf;
+  |Pembeli|
+  :Browser mengunduh file Invoice-{order_number}.pdf;
+  stop
+endif
+@enduml

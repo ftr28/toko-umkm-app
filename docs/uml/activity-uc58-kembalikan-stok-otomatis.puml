@@ -1,0 +1,36 @@
+@startuml UC58_Kembalikan_Stok_Otomatis
+skinparam shadowing false
+title Activity Diagram UC-58: Kembalikan Stok Otomatis
+
+|StockService (Sistem)|
+start
+:Menerima objek Order (yang dibatalkan / kedaluwarsa / ditolak)\ndi dalam DB::transaction();
+
+|Database (MySQL)|
+:Ambil seluruh item pada order_items untuk order_id terkait;
+
+|StockService (Sistem)|
+repeat
+  :Ambil item berikutnya (product_id, variant_id, quantity);
+  |Database (MySQL)|
+  if (variant_id != null?) then (Ya)
+    :SELECT * FROM product_variants WHERE id = variant_id FOR UPDATE;
+    :Ambil nilai stock saat ini sebagai stock_before;
+  else (Tidak)
+    :SELECT * FROM products WHERE id = product_id FOR UPDATE;
+    :Ambil nilai stock saat ini sebagai stock_before;
+  endif
+
+  |StockService (Sistem)|
+  :Hitung stock_after = stock_before + quantity;
+
+  |Database (MySQL)|
+  :Update kolom stock = stock_after pada product / variant;
+
+  |StockService (Sistem)|
+  :Panggil UC-29 (Catat Mutasi Kartu Stok:\ntype='in', qty=quantity, stock_before, stock_after,\nref='order_cancel', notes='Pengembalian stok pesanan #' + order_number);
+repeat while (Masih ada item berikutnya pada order?) is (Ya) not (Tidak)
+
+:Kembalikan status pengembalian stok sukses;
+stop
+@enduml

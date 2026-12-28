@@ -1,0 +1,34 @@
+@startuml UC07_Cari_Filter_Produk
+skinparam shadowing false
+title Activity Diagram UC-07: Cari & Filter Produk
+
+|Pengunjung|
+start
+:Membuka kolom pencarian atau sidebar filter katalog;
+:Memasukkan kata kunci dan/atau memilih filter\n(kategori, harga min/maks, kota asal toko, urutan);
+:Menekan "Cari / Terapkan Filter";
+
+|Sistem (Laravel)|
+:Sanitasi parameter query (keyword, category, min_price,\nmax_price, city_id, sort);
+:Validasi kewajaran parameter numerik (harga >= 0);
+if (Parameter valid?) then (Tidak)
+  |Pengunjung|
+  :Reset parameter tidak valid dan tampilkan pesan peringatan;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Bangun query dinamis pada tabel products\njoin stores (status='active') & categories;
+  :Terapkan filter WHERE LIKE keyword, kategori,\nrentang harga, dan kota toko;
+  :Terapkan ORDER BY (terbaru, terlaris, termurah, termahal, rating_avg);
+  :Ambil hasil dengan pagination;
+  |Sistem (Laravel)|
+  :Format ringkasan jumlah hasil & pertahankan query string filter;
+  |Pengunjung|
+  if (Hasil pencarian > 0?) then (Ya)
+    :Tampilkan daftar produk sesuai kriteria filter;
+  else (Tidak)
+    :Tampilkan pesan "Produk tidak ditemukan"\ndan tombol "Reset Filter";
+  endif
+  stop
+endif
+@enduml

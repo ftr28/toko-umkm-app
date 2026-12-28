@@ -1,0 +1,236 @@
+@startuml TokoKita_Class_Diagram_Catalog
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+    HeaderBackgroundColor #ECFDF5
+    ArrowColor #475569
+    FontSize 11
+}
+
+title Class Diagram Pendukung 2: Modul Katalog, Storefront, Varian & Inventaris (UC-06..UC-09, UC-26..UC-30, UC-49)
+
+package "Controllers" {
+    class CatalogController <<Controller>> {
+        +home(): View
+        +search(req: CatalogFilterRequest): View
+        +show(slug: string): View
+        +calculateEffectivePrices(products: Collection): Collection
+        +formatSearchSummary(products: Collection, filters: array): array
+        +prepareVariantMatrix(product: Product): array
+    }
+    class StorefrontController <<Controller>> {
+        +show(slug: string): View
+        +resolveOperationalStatus(store: Store): array
+    }
+    class SellerCategoryController <<Controller>> {
+        +index(): View
+        +store(req: StoreCategoryRequest): RedirectResponse
+        +update(req: StoreCategoryRequest, category: StoreCategory): RedirectResponse
+        +destroy(category: StoreCategory): RedirectResponse
+    }
+    class SellerProductController <<Controller>> {
+        +index(): View
+        +store(req: ProductRequest): RedirectResponse
+        +update(req: ProductRequest, product: Product): RedirectResponse
+        +archive(product: Product): RedirectResponse
+        +destroy(product: Product): RedirectResponse
+    }
+    class SellerStockController <<Controller>> {
+        +index(): View
+        +adjust(req: StockAdjustmentRequest): RedirectResponse
+    }
+    class AdminMasterController <<Controller>> {
+        +index(): View
+        +storeCategory(req: Request): RedirectResponse
+        +destroyCategory(category: Category): RedirectResponse
+        +saveShippingRate(req: Request): RedirectResponse
+        +generateUniqueSlug(name: string): string
+    }
+}
+
+package "FormRequests & Policies" {
+    class CatalogFilterRequest <<FormRequest>> {
+        +rules(): array
+        +sanitizeAndValidate(params: array): array
+    }
+    class StoreCategoryRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ProductRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class StockAdjustmentRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class StoreCategoryPolicy <<Policy>> {
+        +update(user: User, category: StoreCategory): boolean
+        +delete(user: User, category: StoreCategory): boolean
+    }
+    class ProductPolicy <<Policy>> {
+        +update(user: User, product: Product): boolean
+        +delete(user: User, product: Product): boolean
+    }
+}
+
+package "Services & Notifications" {
+    class StockService <<Service>> {
+        +lockAndDeductStock(items: Collection, orderRef: string): void
+        +adjustStock(product: Product, variantId: ?int, type: string, qty: int, notes: string, userId: int): StockMutation
+        +recordMutation(productId: int, variantId: ?int, type: string, qty: int, before: int, after: int, refType: string, refId: ?int, notes: string, userId: int): StockMutation
+        +validateStockConsistency(type: string, before: int, qty: int, after: int): void
+        +restoreStockForOrder(order: Order): void
+        +evaluateLowStock(product: Product, variantId: ?int, stockAfter: int): void
+    }
+    class NotificationService <<Service>> {
+        +sendLowStockAlert(seller: User, product: Product, variantId: ?int, stockAfter: int, level: string): void
+    }
+    class LowStockAlertNotification <<Notification>> {
+        +via(notifiable): array
+        +toMail(notifiable): MailMessage
+        +toArray(notifiable): array
+    }
+}
+
+package "Models" {
+    class Store <<Model>> {
+        +id: bigint
+        +name: string
+        +slug: string
+        +status: enum
+        +is_open: boolean
+        +getRatingAndSoldSummary(storeId: int): array
+    }
+    class Category <<Model>> {
+        +id: bigint
+        +name: string
+        +slug: string
+        +icon: string
+        +is_active: boolean
+    }
+    class StoreCategory <<Model>> {
+        +id: bigint
+        +store_id: bigint
+        +name: string
+        +slug: string
+        +sort_order: int
+    }
+    class Product <<Model>> {
+        +id: bigint
+        +store_id: bigint
+        +category_id: bigint
+        +store_category_id: bigint
+        +name: string
+        +slug: string
+        +sku: string
+        +price: decimal
+        +discount_price: decimal
+        +stock: int
+        +min_stock: int
+        +weight_gram: int
+        +has_variants: boolean
+        +is_active: boolean
+        +sold_count: int
+        +rating_avg: decimal
+        +scopeActiveFromOpenStores(query): Builder
+        +scopeBestSellers(query): Builder
+        +scopeFilter(query, filters: array): Builder
+    }
+    class ProductImage <<Model>> {
+        +id: bigint
+        +product_id: bigint
+        +image_path: string
+        +is_primary: boolean
+        +syncImages(productId: int, paths: array, primaryIdx: int): void
+    }
+    class ProductVariant <<Model>> {
+        +id: bigint
+        +product_id: bigint
+        +name: string
+        +sku: string
+        +price: decimal
+        +stock: int
+        +syncVariants(productId: int, variants: array): void
+    }
+    class StockMutation <<Model>> {
+        +id: bigint
+        +product_id: bigint
+        +variant_id: bigint
+        +type: enum('in','out','adjustment')
+        +quantity: int
+        +stock_before: int
+        +stock_after: int
+        +reference_type: string
+        +reference_id: bigint
+        +notes: text
+        +created_by: bigint
+    }
+    class Courier <<Model>> {
+        +id: bigint
+        +code: string
+        +name: string
+        +is_active: boolean
+    }
+    class CourierService <<Model>> {
+        +id: bigint
+        +courier_id: bigint
+        +code: string
+        +name: string
+        +is_active: boolean
+    }
+    class ShippingRate <<Model>> {
+        +id: bigint
+        +courier_service_id: bigint
+        +origin_city_id: int
+        +destination_city_id: int
+        +price_per_kg: decimal
+        +etd_days: string
+    }
+    class Notification <<Model>> {
+        +existsUnreadAlertToday(userId: int, productId: int, variantId: ?int): boolean
+    }
+}
+
+CatalogController ..> CatalogFilterRequest
+CatalogController ..> Category
+CatalogController ..> Product
+StorefrontController ..> Store
+StorefrontController ..> StoreCategory
+StorefrontController ..> Product
+SellerCategoryController ..> StoreCategoryRequest
+SellerCategoryController ..> StoreCategoryPolicy
+SellerCategoryController ..> StoreCategory
+SellerProductController ..> ProductRequest
+SellerProductController ..> ProductPolicy
+SellerProductController ..> Product
+SellerProductController ..> ProductImage
+SellerProductController ..> ProductVariant
+SellerProductController ..> StockService
+SellerStockController ..> StockAdjustmentRequest
+SellerStockController ..> ProductPolicy
+SellerStockController ..> StockService
+AdminMasterController ..> Category
+AdminMasterController ..> Courier
+AdminMasterController ..> CourierService
+AdminMasterController ..> ShippingRate
+
+StockService ..> Product
+StockService ..> ProductVariant
+StockService ..> StockMutation
+StockService ..> Notification
+StockService ..> NotificationService
+NotificationService ..> LowStockAlertNotification
+
+Store "1" *-- "0..*" StoreCategory
+Store "1" *-- "0..*" Product
+Category "1" o-- "0..*" Product
+StoreCategory "0..1" o-- "0..*" Product
+Product "1" *-- "1..*" ProductImage
+Product "1" *-- "0..*" ProductVariant
+Product "1" *-- "0..*" StockMutation
+ProductVariant "0..1" -- "0..*" StockMutation
+Courier "1" *-- "1..*" CourierService
+CourierService "1" *-- "1..*" ShippingRate
+@enduml

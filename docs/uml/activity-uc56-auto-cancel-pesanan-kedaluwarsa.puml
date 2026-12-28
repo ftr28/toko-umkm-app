@@ -1,0 +1,43 @@
+@startuml UC56_Auto_Cancel_Pesanan_Kedaluwarsa
+skinparam shadowing false
+title Activity Diagram UC-56: Auto-Cancel Pesanan Kedaluwarsa (>24 Jam)
+
+|Laravel Scheduler|
+start
+:Cron job menjalankan CancelExpiredOrdersCommand\n(`orders:cancel-expired`) setiap 15 menit;
+
+|Database (MySQL)|
+:Query daftar orders dengan status = 'pending_payment'\ndan created_at <= now() - 24 jam (tidak sedang awaiting_verification);
+
+|Sistem (Laravel)|
+if (Ada pesanan kedaluwarsa?) then (Tidak)
+  :Catat log ringkas "0 pesanan kedaluwarsa";
+  stop
+else (Ya)
+  repeat
+    :Ambil order berikutnya;
+    :Mulai DB::transaction();
+    |Database (MySQL)|
+    :Kunci baris order (SELECT ... FOR UPDATE);
+    |Sistem (Laravel)|
+    if (Status order masih 'pending_payment'?) then (Ya)
+      |Database (MySQL)|
+      :Update order status = 'cancelled', cancelled_at = now(),\nreason = 'Kedaluwarsa batas waktu pembayaran';
+      :Update payment terkait menjadi status = 'expired';
+      if (Order menggunakan voucher?) then (Ya)
+        :Kurangi used_count pada vouchers;
+      endif
+      |Sistem (Laravel)|
+      :Jalankan UC-58 (Kembalikan Stok Otomatis);
+      |Database (MySQL)|
+      :Commit DB::transaction();
+      |Sistem (Laravel)|
+      :Kirim notifikasi pembatalan otomatis ke Pembeli;
+    else (Tidak)
+      |Database (MySQL)|
+      :Rollback DB::transaction();
+    endif
+  repeat while (Masih ada pesanan kedaluwarsa lainnya?) is (Ya) not (Tidak)
+  stop
+endif
+@enduml

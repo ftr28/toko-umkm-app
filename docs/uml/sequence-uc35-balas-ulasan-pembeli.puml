@@ -1,0 +1,39 @@
+@startuml Sequence_UC35_Balas_Ulasan_Pembeli
+skinparam shadowing false
+title Sequence Diagram UC-35: Balas Ulasan Pembeli
+
+actor "Pemilik Toko" as Seller
+participant "ReviewController" as Controller
+participant "ReplyReviewRequest" as Request
+participant "ReviewPolicy" as Policy
+participant "Review" as ReviewModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reviews?filter=...
+Controller -> ReviewModel : forStore(storeId)->with(['product', 'buyer'])->paginate(15)
+ReviewModel -> DB : SELECT reviews.* FROM reviews JOIN products ON ... WHERE products.store_id = ?
+DB --> ReviewModel : reviews
+Controller --> Seller : Tampilkan daftar ulasan produk toko
+
+Seller -> Controller : POST /seller/reviews/{id}/reply (seller_reply)
+Controller -> ReviewModel : findOrFail(id)
+ReviewModel -> DB : SELECT * FROM reviews WHERE id = ?
+DB --> ReviewModel : review
+Controller -> Policy : reply(authUser, review)
+Policy --> Controller : authorized
+
+Controller -> Request : rules() / validate seller_reply
+
+alt Validasi tidak lolos
+    Request --> Controller : ValidationException
+    Controller --> Seller : Tampilkan pesan error validasi
+else Validasi lolos
+    Request --> Controller : validatedData
+    Controller -> ReviewModel : update(['seller_reply' => sellerReply, 'replied_at' => now()])
+    ReviewModel -> DB : UPDATE reviews SET seller_reply = ?, replied_at = NOW() WHERE id = ?
+    DB --> ReviewModel : updated
+    Controller -> Notif : notifyReviewReplied(review)
+    Controller --> Seller : Tampilkan balasan pada daftar ulasan & halaman produk
+end
+@enduml

@@ -1,0 +1,58 @@
+@startuml Sequence_UC10_Kelola_Keranjang_Multi_Toko
+skinparam shadowing false
+title Sequence Diagram UC-10: Kelola Keranjang Multi-Toko
+
+actor "Pembeli" as Buyer
+participant "CartController" as Controller
+participant "Product" as ProductModel
+participant "Cart" as CartModel
+participant "CartItem" as CartItemModel
+database "Database\n(MySQL)" as DB
+
+alt Tambah ke Keranjang
+    Buyer -> Controller : POST /cart/items (product_id, variant_id, qty)
+    Controller -> ProductModel : with(['store', 'variants'])->findOrFail(product_id)
+    ProductModel -> DB : SELECT * FROM products WHERE id = ?
+    DB --> ProductModel : product
+    ProductModel --> Controller : Product
+
+    alt Pembeli == Pemilik toko (product.store.user_id == authId)
+        Controller --> Buyer : Tampilkan pesan "Tidak dapat membeli produk dari toko sendiri"
+    else Bukan pemilik toko
+        Controller -> Controller : validateItemAvailability(product, variant_id, qty)
+        alt Stok tidak mencukupi atau toko sedang tutup
+            Controller --> Buyer : Tampilkan pesan "Stok tidak mencukupi atau toko sedang tutup"
+        else Stok mencukupi & toko buka
+            Controller -> CartModel : firstOrCreate(['user_id' => authId])
+            CartModel -> DB : SELECT/INSERT carts
+            DB --> CartModel : cart
+            Controller -> CartItemModel : addOrIncrementItem(cart.id, product_id, variant_id, qty)
+            CartItemModel -> DB : INSERT/UPDATE cart_items (total qty <= stok)
+            DB --> CartItemModel : cartItem
+            Controller --> Buyer : Tampilkan notifikasi "Produk ditambahkan ke keranjang"
+        end
+    end
+else Lihat / Ubah / Hapus Keranjang
+    Buyer -> Controller : GET /cart
+    Controller -> CartModel : with(['items.product.store', 'items.variant'])->where('user_id', authId)->first()
+    CartModel -> DB : SELECT carts & cart_items JOIN products, variants, stores
+    DB --> CartModel : cartWithItems
+    Controller -> Controller : groupCartItemsByStore(cart)
+    Controller --> Buyer : Tampilkan daftar belanja terkelompok per toko
+
+    alt Ubah Qty Item
+        Buyer -> Controller : PATCH /cart/items/{id} (qty)
+        Controller -> Controller : validasi qty >= 1 dan qty <= stok terkini
+        Controller -> CartItemModel : update(['quantity' => qty])
+        CartItemModel -> DB : UPDATE cart_items SET quantity = ? WHERE id = ?
+        DB --> CartItemModel : updated
+        Controller --> Buyer : Tampilkan subtotal per toko terbaru
+    else Hapus Item
+        Buyer -> Controller : DELETE /cart/items/{id}
+        Controller -> CartItemModel : delete()
+        CartItemModel -> DB : DELETE FROM cart_items WHERE id = ?
+        DB --> CartItemModel : deleted
+        Controller --> Buyer : Perbarui tampilan keranjang
+    end
+end
+@enduml

@@ -1,0 +1,34 @@
+@startuml UC41_Laporan_Produk_Terlaris
+skinparam shadowing false
+title Activity Diagram UC-41: Laporan Produk Terlaris & Performa Katalog [RPT-04]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Produk Terlaris";
+:Mengatur filter rentang tanggal, kategori/etalase, dan batas Top-N (mis. Top 10/20/Semua);
+:Menekan "Tampilkan";
+
+|Sistem (Laravel)|
+:Validasi parameter filter & ambil total omzet produk pada periode tersebut;
+
+|Database (MySQL)|
+:Query order_items join orders (status valid & milik store_id)\ndan left join products/reviews;
+:GROUP BY product_id, variant_id:\n- SUM(quantity) AS total_terjual\n- SUM(subtotal) AS total_omzet\n- AVG(rating) AS rata_rating;
+:Urutkan berdasarkan total_terjual DESC (atau total_omzet DESC);
+
+|Sistem (Laravel)|
+if (Data penjualan produk ada?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan "Belum ada data penjualan produk pada periode ini";
+  stop
+else (Ya)
+  :Hitung persentase kontribusi omzet tiap produk terhadap total omzet toko;
+  :Siapkan dataset Horizontal Bar Chart untuk Top-N produk;
+  |Pemilik Toko|
+  :Melihat grafik peringkat produk terlaris & tabel performa lengkap;
+  if (Ingin ekspor laporan?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

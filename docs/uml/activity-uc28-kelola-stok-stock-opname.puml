@@ -1,0 +1,43 @@
+@startuml UC28_Kelola_Stok_Stock_Opname
+skinparam shadowing false
+title Activity Diagram UC-28: Kelola Stok & Stock Opname
+
+|Pemilik Toko|
+start
+:Membuka menu "Manajemen Stok / Stock Opname";
+
+|Database (MySQL)|
+:Ambil daftar produk dan varian toko beserta stok saat ini dan min_stock;
+
+|Pemilik Toko|
+:Memilih produk atau varian yang akan disesuaikan stoknya;
+:Memilih jenis penyesuaian\n(Tambah Stok Masuk 'in' atau Koreksi Fisik 'adjustment');
+:Memasukkan jumlah stok baru/tambahan dan catatan alasan\n(mis. "Restock supplier batch #5" atau "Selisih opname fisik");
+:Menekan "Simpan Penyesuaian Stok";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan toko & validasi angka stok >= 0;
+if (Input valid?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan error validasi;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Mulai DB::transaction();
+  :Kunci baris produk/varian dengan SELECT ... FOR UPDATE;
+  |Sistem (Laravel)|
+  :Hitung stock_before, quantity selisih, dan stock_after;
+  |Database (MySQL)|
+  :Update nilai stok baru pada products / product_variants;
+  |Sistem (Laravel)|
+  :Jalankan UC-29 (Catat Mutasi Kartu Stok ke stock_mutations);
+  if (stock_after <= min_stock?) then (Ya)
+    :Jalankan UC-30 (Picu Notifikasi Stok Menipis / Low-Stock Alert);
+  endif
+  |Database (MySQL)|
+  :Commit DB::transaction();
+  |Pemilik Toko|
+  :Tampilkan notifikasi stok berhasil diperbarui & histori mutasi baru;
+  stop
+endif
+@enduml

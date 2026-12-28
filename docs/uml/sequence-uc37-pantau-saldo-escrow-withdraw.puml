@@ -1,0 +1,62 @@
+@startuml Sequence_UC37_Pantau_Saldo_Escrow_Withdraw
+skinparam shadowing false
+title Sequence Diagram UC-37: Pantau Saldo Escrow & Ajukan Withdraw
+
+actor "Pemilik Toko" as Seller
+participant "SellerFinanceController" as Controller
+participant "WithdrawRequest" as Request
+participant "EscrowService" as EscrowService
+participant "Store" as StoreModel
+participant "Order" as OrderModel
+participant "StoreBalanceLog" as BalanceLogModel
+participant "Withdrawal" as WithdrawModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/finance
+Controller -> EscrowService : getStoreWalletSummary(storeId)
+EscrowService -> StoreModel : findOrFail(storeId)
+StoreModel -> DB : SELECT balance, bank_name, bank_account_number FROM stores WHERE id = ?
+EscrowService -> OrderModel : calculateOnHoldEscrow(storeId)
+OrderModel -> DB : SELECT SUM(total_amount - platform_fee) FROM orders\nWHERE store_id = ? AND status IN ('paid','processing','shipped','disputed')
+EscrowService -> BalanceLogModel : where('store_id', storeId)->latest()->paginate(15)
+BalanceLogModel -> DB : SELECT * FROM store_balance_logs WHERE store_id = ?
+EscrowService -> WithdrawModel : where('store_id', storeId)->latest()->paginate(15)
+WithdrawModel -> DB : SELECT * FROM withdrawals WHERE store_id = ?
+EscrowService --> Controller : walletSummary
+Controller --> Seller : Tampilkan saldo tersedia, dana tertahan (escrow), mutasi saldo, & riwayat withdraw
+
+opt Pemilik Toko mengajukan pencairan dana (Withdraw)
+    Seller -> Controller : POST /seller/finance/withdraw (amount)
+    Controller -> Request : rules() / validate amount >= 50000 & rekening bank
+
+    alt Format atau rekening bank tidak valid
+        Request --> Controller : ValidationException
+        Controller --> Seller : Tampilkan pesan error validasi
+    else Format & rekening valid
+        Request --> Controller : validatedData
+        Controller -> EscrowService : requestWithdrawal(store, amount)
+        EscrowService -> DB : DB::beginTransaction()
+        EscrowService -> StoreModel : where('id', store.id)->lockForUpdate()->first()
+        StoreModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
+        DB --> StoreModel : lockedStore
+
+        alt lockedStore.balance < amount
+            EscrowService -> DB : DB::rollBack()
+            EscrowService --> Controller : InsufficientBalanceException
+            Controller --> Seller : Tampilkan pesan "Saldo tersedia tidak mencukupi"
+        else lockedStore.balance >= amount
+            EscrowService -> StoreModel : decrement('balance', amount)
+            StoreModel -> DB : UPDATE stores SET balance = balance - ? WHERE id = ?
+            EscrowService -> WithdrawModel : create(store_id, amount, bank_snapshot, status='pending')
+            WithdrawModel -> DB : INSERT INTO withdrawals (...)
+            EscrowService -> BalanceLogModel : create(store_id, withdrawal_id, type='debit', amount, balance_before, balance_after)
+            BalanceLogModel -> DB : INSERT INTO store_balance_logs (...)
+            EscrowService -> DB : DB::commit()
+            EscrowService -> Notif : notifyWithdrawalRequested(withdrawal) [UC-53]
+            EscrowService --> Controller : withdrawal
+            Controller --> Seller : Tampilkan notifikasi "Pengajuan pencairan dana berhasil dikirim"
+        end
+    end
+end
+@enduml

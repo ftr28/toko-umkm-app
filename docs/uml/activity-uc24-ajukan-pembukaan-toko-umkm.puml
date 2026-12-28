@@ -1,0 +1,44 @@
+@startuml UC24_Ajukan_Pembukaan_Toko_UMKM
+skinparam shadowing false
+title Activity Diagram UC-24: Ajukan Pembukaan Toko UMKM
+
+|Pembeli (Calon Seller)|
+start
+:Membuka menu "Buka Toko UMKM";
+
+|Database (MySQL)|
+:Cek apakah user_id sudah memiliki record pada tabel stores;
+
+if (Sudah pernah mengajukan toko?) then (Ya)
+  |Sistem (Laravel)|
+  if (Status toko saat ini == 'rejected'?) then (Ya)
+    |Pembeli (Calon Seller)|
+    :Tampilkan alasan penolakan & izinkan pengajuan ulang;
+  else (Tidak)
+    |Pembeli (Calon Seller)|
+    :Tampilkan status toko saat ini (pending/active/suspended);
+    stop
+  endif
+endif
+
+|Pembeli (Calon Seller)|
+:Mengisi form pendaftaran toko (nama toko, slug URL, deskripsi,\nlokasi kota asal pengiriman, alamat toko, no. telepon,\nrekening bank pencairan, & unggah dokumen verifikasi KTP/NIB);
+:Menekan "Ajukan Pendaftaran Toko";
+
+|Sistem (Laravel)|
+:Validasi keunikan slug, format rekening, dan file dokumen (jpg/png/pdf);
+if (Validasi lolos?) then (Tidak)
+  |Pembeli (Calon Seller)|
+  :Tampilkan pesan error validasi;
+  stop
+else (Ya)
+  :Simpan dokumen verifikasi ke direktori storage privat;
+  |Database (MySQL)|
+  :Simpan/update record pada tabel stores dengan status = 'pending';
+  |Sistem (Laravel)|
+  :Kirim notifikasi ke Admin Platform untuk ditinjau (UC-48);
+  |Pembeli (Calon Seller)|
+  :Tampilkan halaman "Pengajuan Toko Sedang Menunggu Verifikasi Admin";
+  stop
+endif
+@enduml

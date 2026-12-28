@@ -1,0 +1,28 @@
+@startuml UC09_Lihat_Storefront_Toko
+skinparam shadowing false
+title Activity Diagram UC-09: Lihat Storefront Toko
+
+|Pengunjung|
+start
+:Mengklik nama toko atau mengakses URL storefront (/toko/{slug});
+
+|Database (MySQL)|
+:Cari toko berdasarkan slug pada tabel stores;
+
+if (Toko ditemukan & status == 'active'?) then (Tidak)
+  |Pengunjung|
+  :Tampilkan halaman 404 atau keterangan "Toko sedang tidak aktif";
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Ambil daftar etalase internal (store_categories) milik toko;
+  :Ambil daftar produk aktif toko (filter etalase / cari di toko);
+  :Ambil voucher toko yang sedang aktif & masih berkuota;
+  :Hitung ringkasan rating rata-rata & jumlah produk terjual toko;
+  |Sistem (Laravel)|
+  :Cek status operasional toko (is_open: Buka / Tutup Sementara);
+  |Pengunjung|
+  :Menampilkan banner, logo, lokasi kota, status buka/tutup,\nvoucher toko, etalase, dan daftar produk toko;
+  stop
+endif
+@enduml

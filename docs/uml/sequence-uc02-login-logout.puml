@@ -1,0 +1,59 @@
+@startuml Sequence_UC02_Login_Logout
+skinparam shadowing false
+title Sequence Diagram UC-02: Login & Logout
+
+actor "Pengguna" as User
+participant "LoginRequest" as Request
+participant "AuthController" as Controller
+participant "AuthService" as Service
+participant "User" as UserModel
+database "Database\n(MySQL)" as DB
+
+alt Proses Login
+    User -> Controller : GET /login
+    Controller --> User : Tampilkan halaman login
+
+    User -> Controller : POST /login (email, password)
+    Controller -> Request : rules() / validate credentials
+    Request --> Controller : validatedData
+    Controller -> Service : authenticate(email, password, request)
+    Service -> Service : Cek batas percobaan login (Rate Limiter)
+
+    alt Melebihi batas percobaan (Throttle)
+        Service --> Controller : TooManyRequestsException
+        Controller --> User : Tampilkan pesan tunggu beberapa menit
+    else Dalam batas percobaan
+        Service -> UserModel : where('email', email)->first()
+        UserModel -> DB : SELECT * FROM users WHERE email = ? LIMIT 1
+        DB --> UserModel : user / null
+        UserModel --> Service : User / null
+
+        alt Kredensial tidak cocok atau user tidak ditemukan
+            Service -> Service : Catat kegagalan pada Rate Limiter
+            Service --> Controller : InvalidCredentialsException
+            Controller --> User : Tampilkan pesan "Email atau password salah"
+        else Kredensial cocok
+            alt Status user is_active == false
+                Service --> Controller : InactiveAccountException
+                Controller --> User : Tampilkan pesan "Akun dinonaktifkan/suspended"
+            else Status user is_active == true
+                Service -> Service : Bersihkan Rate Limiter & regenerate session token
+                Service --> Controller : User (dengan role)
+                alt Role == 'admin'
+                    Controller --> User : Redirect ke Dashboard Admin Platform
+                else Role == 'seller'
+                    Controller --> User : Redirect ke Dashboard Toko Seller
+                else Role == 'buyer'
+                    Controller --> User : Redirect ke Halaman Beranda / Intended URL
+                end
+            end
+        end
+    end
+else Proses Logout
+    User -> Controller : POST /logout
+    Controller -> Service : logout(request)
+    Service -> Service : Hapus sesi autentikasi & regenerate CSRF token
+    Service --> Controller : void
+    Controller --> User : Redirect ke halaman utama / login
+end
+@enduml

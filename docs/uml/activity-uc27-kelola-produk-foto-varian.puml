@@ -1,0 +1,60 @@
+@startuml UC27_Kelola_Produk_Foto_Varian
+skinparam shadowing false
+title Activity Diagram UC-27: Kelola Produk, Foto & Varian
+
+|Pemilik Toko|
+start
+:Membuka menu "Daftar Produk" di Dashboard Seller;
+
+if (Operasi yang dipilih?) then (Tambah / Edit Produk)
+  :Mengisi data utama produk (nama, kategori global, etalase toko,\ndeskripsi, harga normal, harga promo, berat gram, SKU, min_stock, status);
+  :Mengunggah multi-foto produk & menandai 1 foto utama (is_primary);
+  if (Produk memiliki varian? e.g. Ukuran/Warna) then (Ya)
+    :Mengaktifkan opsi has_variants = true;
+    :Menambahkan daftar varian (nama varian, SKU, harga varian, stok varian);
+  else (Tidak)
+    :Mengisi stok tunggal produk;
+  endif
+  :Menekan "Simpan Produk";
+
+  |Sistem (Laravel)|
+  :Validasi FormRequest (harga promo < harga normal, berat > 0,\nminimal 1 foto, format gambar, validasi varian);
+  if (Validasi lolos?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Mulai DB::transaction();
+    :Simpan/update tabel products & generate slug unik;
+    :Simpan foto baru ke storage/products & tabel product_images;
+    if (has_variants == true?) then (Ya)
+      :Simpan/perbarui daftar product_variants;
+      :Sinkronkan total stok produk = SUM(stok varian);
+    endif
+    if (Produk baru dibuat dengan stok awal > 0?) then (Ya)
+      |Sistem (Laravel)|
+      :Catat mutasi stok awal (UC-29, type='in', notes='Stok awal produk');
+    endif
+    |Database (MySQL)|
+    :Commit DB::transaction();
+    |Pemilik Toko|
+    :Tampilkan notifikasi "Produk berhasil disimpan";
+    stop
+  endif
+else (Arsipkan / Hapus Produk)
+  |Pemilik Toko|
+  :Memilih "Nonaktifkan" atau "Hapus (Soft Delete)" pada produk;
+  |Sistem (Laravel)|
+  :Verifikasi Policy (product.store_id == user.store.id);
+  |Database (MySQL)|
+  if (Hapus produk?) then (Ya)
+    :Jalankan Soft Delete (set deleted_at) agar riwayat order tetap aman;
+  else (Arsipkan)
+    :Update products.is_active = false;
+  endif
+  |Pemilik Toko|
+  :Perbarui daftar produk toko;
+  stop
+endif
+@enduml

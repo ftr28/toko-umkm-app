@@ -1,0 +1,31 @@
+@startuml UC43_Laporan_Mutasi_Kartu_Stok
+skinparam shadowing false
+title Activity Diagram UC-43: Laporan Mutasi / Kartu Stok [RPT-06]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Mutasi / Kartu Stok";
+:Memilih filter rentang tanggal, produk/varian tertentu,\ndan jenis mutasi (Semua / Masuk 'in' / Keluar 'out' / Opname 'adjustment');
+:Menekan "Tampilkan Kartu Stok";
+
+|Sistem (Laravel)|
+:Validasi filter rentang tanggal & kepemilikan produk pada store_id;
+
+|Database (MySQL)|
+:Query tabel stock_mutations join products & product_variants\nberdasarkan store_id dan kriteria filter, diurutkan kronologis;
+:Hitung ringkasan total stok masuk, total stok keluar, dan total penyesuaian;
+
+|Sistem (Laravel)|
+if (Riwayat mutasi ditemukan?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan "Tidak ada mutasi stok pada periode/filter yang dipilih";
+  stop
+else (Ya)
+  |Pemilik Toko|
+  :Melihat tabel kartu stok (Waktu, SKU/Produk, Tipe, Qty,\nStok Awal, Stok Akhir, Referensi Order/Opname, Keterangan);
+  if (Ingin ekspor kartu stok?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

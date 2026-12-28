@@ -1,0 +1,224 @@
+@startuml TokoKita_Class_Diagram_Store
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+    HeaderBackgroundColor #FAF5FF
+    ArrowColor #475569
+    FontSize 11
+}
+
+title Class Diagram Pendukung 4: Modul Toko, Fulfillment, Ulasan, Komplain & Escrow (UC-22..UC-25, UC-31..UC-37, UC-48, UC-52..UC-53)
+
+package "Controllers" {
+    class StoreApplicationController <<Controller>> {
+        +create(): View
+        +store(req: StoreApplicationRequest): RedirectResponse
+    }
+    class SellerStoreController <<Controller>> {
+        +edit(): View
+        +update(req: StoreUpdateRequest): RedirectResponse
+        +toggleOpen(): RedirectResponse
+    }
+    class SellerVoucherController <<Controller>> {
+        +index(): View
+        +store(req: VoucherRequest): RedirectResponse
+        +update(req: VoucherRequest, voucher: Voucher): RedirectResponse
+        +toggle(voucher: Voucher): RedirectResponse
+    }
+    class SellerOrderController <<Controller>> {
+        +show(orderNumber: string): View
+        +confirm(orderNumber: string): RedirectResponse
+        +reject(req: Request, orderNumber: string): RedirectResponse
+        +printShippingLabel(orderNumber: string): Response
+        +ship(req: ShipOrderRequest, orderNumber: string): RedirectResponse
+        +buildShippingSlipData(order: Order): array
+    }
+    class SellerFinanceController <<Controller>> {
+        +index(): View
+        +requestWithdraw(req: WithdrawRequest): RedirectResponse
+    }
+    class ReviewController <<Controller>> {
+        +store(req: ReviewRequest, orderNumber: string): RedirectResponse
+        +index(req: Request): View
+        +reply(req: ReplyReviewRequest, review: Review): RedirectResponse
+    }
+    class ComplaintController <<Controller>> {
+        +store(req: ComplaintRequest, orderNumber: string): RedirectResponse
+        +index(): View
+        +respond(req: SellerComplaintRequest, complaint: Complaint): RedirectResponse
+    }
+    class AdminStoreController <<Controller>> {
+        +index(): View
+        +show(store: Store): View
+        +approve(store: Store): RedirectResponse
+        +reject(req: Request, store: Store): RedirectResponse
+    }
+    class AdminComplaintController <<Controller>> {
+        +index(): View
+        +resolveRefund(req: Request, complaint: Complaint): RedirectResponse
+        +resolveSeller(req: Request, complaint: Complaint): RedirectResponse
+    }
+    class AdminWithdrawController <<Controller>> {
+        +index(): View
+        +approve(req: Request, withdrawal: Withdrawal): RedirectResponse
+        +reject(req: Request, withdrawal: Withdrawal): RedirectResponse
+    }
+}
+
+package "FormRequests & Policies" {
+    class StoreApplicationRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class StoreUpdateRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class VoucherRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ShipOrderRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class WithdrawRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ReviewRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ReplyReviewRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class ComplaintRequest <<FormRequest>> {
+        +rules(): array
+    }
+    class SellerComplaintRequest <<FormRequest>> {
+        +rules(): array
+    }
+
+    class StorePolicy <<Policy>> {
+        +update(user: User, store: Store): boolean
+    }
+    class VoucherPolicy <<Policy>> {
+        +update(user: User, voucher: Voucher): boolean
+    }
+    class OrderPolicy <<Policy>> {
+        +manage(user: User, order: Order): boolean
+        +printLabel(user: User, order: Order): boolean
+        +ship(user: User, order: Order): boolean
+        +review(user: User, order: Order): boolean
+        +complain(user: User, order: Order): boolean
+    }
+    class ReviewPolicy <<Policy>> {
+        +reply(user: User, review: Review): boolean
+    }
+    class ComplaintPolicy <<Policy>> {
+        +respond(user: User, complaint: Complaint): boolean
+    }
+}
+
+package "Services & Notifications" {
+    class OrderService <<Service>> {
+        +confirmAndPackOrder(order: Order): Order
+        +rejectPaidOrder(order: Order, reason: string): Order
+        +markAsShipped(order: Order, trackingNumber: string): Order
+    }
+    class EscrowService <<Service>> {
+        +getStoreWalletSummary(storeId: int): array
+        +releaseFundsToStore(order: Order): decimal
+        +requestWithdrawal(store: Store, amount: decimal): Withdrawal
+        +rejectWithdrawalAndRefundBalance(withdrawal: Withdrawal, note: string, adminId: int): void
+    }
+    class StockService <<Service>> {
+        +restoreStockForOrder(order: Order): void
+    }
+    class PdfService <<Service>> {
+        +renderViewToPdf(view: string, data: array, filename: string): Response
+    }
+    class NotificationService <<Service>>
+    class FinancialAndComplaintNotification <<Notification>>
+}
+
+package "Models" {
+    class User <<Model>>
+    class Store <<Model>>
+    class Voucher <<Model>>
+    class Order <<Model>>
+    class OrderItem <<Model>>
+    class Payment <<Model>>
+    class StoreBalanceLog <<Model>> {
+        +id: bigint
+        +store_id: bigint
+        +order_id: ?bigint
+        +withdrawal_id: ?bigint
+        +type: enum('credit','debit')
+        +amount: decimal
+        +balance_before: decimal
+        +balance_after: decimal
+        +description: string
+        +getLedgerHistory(storeId: int, filters: array): Collection
+    }
+    class Review <<Model>> {
+        +scopeForStore(query, storeId: int): Builder
+    }
+    class Complaint <<Model>> {
+        +scopeForStore(query, storeId: int): Builder
+    }
+    class Withdrawal <<Model>>
+}
+
+StoreApplicationController ..> StoreApplicationRequest
+StoreApplicationController ..> Store
+SellerStoreController ..> StoreUpdateRequest
+SellerStoreController ..> StorePolicy
+SellerStoreController ..> Store
+SellerVoucherController ..> VoucherRequest
+SellerVoucherController ..> VoucherPolicy
+SellerVoucherController ..> Voucher
+SellerOrderController ..> ShipOrderRequest
+SellerOrderController ..> OrderPolicy
+SellerOrderController ..> OrderService
+SellerOrderController ..> PdfService
+SellerFinanceController ..> WithdrawRequest
+SellerFinanceController ..> EscrowService
+ReviewController ..> ReviewRequest
+ReviewController ..> ReplyReviewRequest
+ReviewController ..> ReviewPolicy
+ReviewController ..> Review
+ComplaintController ..> ComplaintRequest
+ComplaintController ..> SellerComplaintRequest
+ComplaintController ..> ComplaintPolicy
+ComplaintController ..> Complaint
+AdminStoreController ..> Store
+AdminStoreController ..> User
+AdminComplaintController ..> Complaint
+AdminComplaintController ..> Payment
+AdminComplaintController ..> EscrowService
+AdminComplaintController ..> StockService
+AdminWithdrawController ..> Withdrawal
+AdminWithdrawController ..> EscrowService
+
+OrderService ..> Order
+OrderService ..> Payment
+OrderService ..> StockService
+EscrowService ..> Store
+EscrowService ..> Order
+EscrowService ..> StoreBalanceLog
+EscrowService ..> Withdrawal
+EscrowService ..> NotificationService
+NotificationService ..> FinancialAndComplaintNotification
+
+User "1" -- "0..1" Store
+Store "1" *-- "0..*" Voucher
+Store "1" -- "0..*" Order
+Store "1" *-- "0..*" StoreBalanceLog
+Store "1" -- "0..*" Withdrawal
+Order "1" *-- "1..*" OrderItem
+Order "0..1" -- "0..*" StoreBalanceLog
+Order "1" -- "0..1" Complaint
+Order "1" -- "0..*" Review
+OrderItem "1" -- "0..1" Review
+Payment "0..1" -- "1..*" Order
+Withdrawal "0..1" -- "0..*" StoreBalanceLog
+@enduml

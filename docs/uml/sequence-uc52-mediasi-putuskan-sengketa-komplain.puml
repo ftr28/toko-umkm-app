@@ -1,0 +1,67 @@
+@startuml Sequence_UC52_Mediasi_Putuskan_Sengketa_Komplain
+skinparam shadowing false
+title Sequence Diagram UC-52: Mediasi & Putuskan Sengketa Komplain
+
+actor "Admin Platform" as Admin
+participant "AdminComplaintController" as Controller
+participant "Complaint" as ComplaintModel
+participant "Order" as OrderModel
+participant "Payment" as PaymentModel
+participant "EscrowService" as EscrowService
+participant "StoreBalanceLog" as BalanceLogModel
+participant "StockService" as StockService
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/complaints
+Controller -> ComplaintModel : whereIn('status', ['open', 'under_review'])->with(['order.store', 'buyer'])->get()
+ComplaintModel -> DB : SELECT * FROM complaints WHERE status IN ('open', 'under_review')
+DB --> ComplaintModel : complaints
+Controller --> Admin : Tampilkan daftar tiket komplain
+
+Admin -> Controller : GET /admin/complaints/{id}
+Controller --> Admin : Tampilkan kronologi, bukti pembeli, dan tanggapan penjual
+
+alt Putuskan Refund ke Pembeli
+    Admin -> Controller : POST /admin/complaints/{id}/resolve-refund (admin_note, restore_stock)
+    Controller -> DB : DB::beginTransaction()
+    Controller -> ComplaintModel : update(['status' => 'resolved_refund', 'admin_note' => note, 'resolved_by' => authId, 'resolved_at' => now()])
+    ComplaintModel -> DB : UPDATE complaints SET status = 'resolved_refund' WHERE id = ?
+    Controller -> OrderModel : update(['status' => 'refunded'])
+    OrderModel -> DB : UPDATE orders SET status = 'refunded' WHERE id = ?
+    Controller -> PaymentModel : where('payment_group_code', order.payment_group_code)->update(['status' => 'refunded'])
+    PaymentModel -> DB : UPDATE payments SET status = 'refunded' WHERE payment_group_code = ?
+
+    opt Barang dikembalikan ke penjual (restore_stock == true)
+        Controller -> StockService : restoreStockForOrder(order) [UC-58]
+        StockService -> DB : UPDATE stock & INSERT stock_mutations
+    end
+
+    Controller -> DB : DB::commit()
+    par Notifikasi keputusan refund
+        Controller -> Notif : notifyComplaintResolved(complaint, 'refund_buyer')
+    else
+        Controller -> Notif : notifyComplaintResolved(complaint, 'refund_seller')
+    end
+    Controller --> Admin : Tampilkan keputusan "Refund disetujui"
+else Tolak Komplain & Teruskan Dana ke Penjual
+    Admin -> Controller : POST /admin/complaints/{id}/resolve-seller (admin_note)
+    Controller -> DB : DB::beginTransaction()
+    Controller -> ComplaintModel : update(['status' => 'resolved_seller', 'admin_note' => note, 'resolved_by' => authId, 'resolved_at' => now()])
+    ComplaintModel -> DB : UPDATE complaints SET status = 'resolved_seller' WHERE id = ?
+    Controller -> OrderModel : update(['status' => 'completed', 'completed_at' => now()])
+    OrderModel -> DB : UPDATE orders SET status = 'completed', completed_at = NOW() WHERE id = ?
+    Controller -> EscrowService : releaseFundsToStore(order)
+    EscrowService -> DB : SELECT stores FOR UPDATE & UPDATE stores SET balance = balance + net_amount
+    EscrowService -> BalanceLogModel : create(store_id, order_id, type='credit', netAmount, balance_before, balance_after)
+    BalanceLogModel -> DB : INSERT INTO store_balance_logs (...)
+    Controller -> DB : DB::commit()
+
+    par Notifikasi dana diteruskan
+        Controller -> Notif : notifyComplaintResolved(complaint, 'seller_buyer')
+    else
+        Controller -> Notif : notifyComplaintResolved(complaint, 'seller_release')
+    end
+    Controller --> Admin : Tampilkan keputusan "Dana diteruskan ke penjual"
+end
+@enduml

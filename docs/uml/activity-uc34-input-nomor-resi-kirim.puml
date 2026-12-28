@@ -1,0 +1,27 @@
+@startuml UC34_Input_Nomor_Resi_Kirim
+skinparam shadowing false
+title Activity Diagram UC-34: Input Nomor Resi & Kirim
+
+|Pemilik Toko|
+start
+:Setelah paket diserahkan ke pihak ekspedisi,\nmembuka pesanan berstatus 'processing';
+:Memasukkan nomor resi pengiriman pada form "Kirim Pesanan";
+:Menekan tombol "Konfirmasi Pengiriman";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan toko & status pesanan == 'processing';
+:Validasi tracking_number wajib diisi (min. 5 karakter, alfanumerik);
+if (Validasi lolos?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan error "Nomor resi tidak valid";
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Update tabel orders:\ntracking_number, status = 'shipped', shipped_at = now();
+  |Sistem (Laravel)|
+  :Kirim notifikasi + nomor resi ke Pembeli (in-app & email);
+  |Pemilik Toko|
+  :Tampilkan status pesanan "Dalam Pengiriman (Dikirim)";
+  stop
+endif
+@enduml

@@ -1,0 +1,52 @@
+@startuml Sequence_UC25_Kelola_Profil_Status_Toko
+skinparam shadowing false
+title Sequence Diagram UC-25: Kelola Profil & Status Buka/Tutup Toko
+
+actor "Pemilik Toko" as Seller
+participant "SellerStoreController" as Controller
+participant "StoreUpdateRequest" as Request
+participant "StorePolicy" as Policy
+participant "Store" as StoreModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/store/settings
+Controller -> StoreModel : where('user_id', authId)->firstOrFail()
+StoreModel -> DB : SELECT * FROM stores WHERE user_id = ? LIMIT 1
+DB --> StoreModel : store
+Controller --> Seller : Tampilkan halaman "Pengaturan Toko"
+
+alt Ubah Profil Toko
+    Seller -> Controller : PUT /seller/store/settings (name, description, hours, phone, address, bank, logo, banner)
+    Controller -> Policy : update(authUser, store)
+    Policy --> Controller : authorized
+    Controller -> Request : rules() / validate teks & MIME logo/banner
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Seller : Tampilkan pesan error validasi
+    else Validasi lolos
+        Request --> Controller : validatedData
+        opt Ada logo atau banner baru
+            Controller -> Controller : Simpan file baru ke storage/stores & hapus file lama
+        end
+        Controller -> StoreModel : update(validatedData)
+        StoreModel -> DB : UPDATE stores SET ... WHERE id = ?
+        DB --> StoreModel : updated
+        Controller --> Seller : Tampilkan notifikasi "Profil toko berhasil diperbarui"
+    end
+else Toggle Status Buka / Tutup Sementara
+    Seller -> Controller : PATCH /seller/store/toggle-open (is_open)
+    Controller -> Policy : update(authUser, store)
+    Policy --> Controller : authorized
+    Controller -> Controller : pastikan store.status == 'active'
+    Controller -> StoreModel : update(['is_open' => !store.is_open])
+    StoreModel -> DB : UPDATE stores SET is_open = ? WHERE id = ?
+    DB --> StoreModel : updated
+
+    alt is_open == false
+        Controller --> Seller : Tampilkan banner "Toko Tutup Sementara"
+    else is_open == true
+        Controller --> Seller : Tampilkan status "Toko Sedang Buka"
+    end
+end
+@enduml

@@ -1,0 +1,49 @@
+@startuml Sequence_UC32_Konfirmasi_Kemas_Pesanan
+skinparam shadowing false
+title Sequence Diagram UC-32: Konfirmasi & Kemas Pesanan
+
+actor "Pemilik Toko" as Seller
+participant "SellerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "OrderService" as OrderService
+participant "Order" as OrderModel
+participant "Payment" as PaymentModel
+participant "StockService" as StockService
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/orders/{orderNumber}
+Controller -> OrderModel : where('order_number', orderNumber)->with(['items', 'buyer'])->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ?
+DB --> OrderModel : order
+Controller -> Policy : manage(authUser, order)
+Policy --> Controller : authorized
+Controller --> Seller : Tampilkan detail item, alamat tujuan, kurir, dan catatan pembeli
+
+alt Terima & Proses Pesanan
+    Seller -> Controller : POST /seller/orders/{orderNumber}/confirm
+    Controller -> Policy : manage(authUser, order)
+    Controller -> OrderService : confirmAndPackOrder(order)
+    OrderService -> OrderModel : update(['status' => 'processing'])
+    OrderModel -> DB : UPDATE orders SET status = 'processing' WHERE id = ? AND status = 'paid'
+    DB --> OrderModel : updated
+    OrderService -> Notif : notifyOrderProcessing(order)
+    OrderService --> Controller : processingOrder
+    Controller --> Seller : Status berubah menjadi "Diproses" (dapat cetak Label Pengiriman [UC-33])
+else Tolak Pesanan / Kendala Stok
+    Seller -> Controller : POST /seller/orders/{orderNumber}/reject (reason)
+    Controller -> Policy : manage(authUser, order)
+    Controller -> OrderService : rejectPaidOrder(order, reason)
+    OrderService -> DB : DB::beginTransaction()
+    OrderService -> OrderModel : update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => reason])
+    OrderModel -> DB : UPDATE orders SET status = 'cancelled', cancelled_at = NOW() WHERE id = ?
+    OrderService -> PaymentModel : where('payment_group_code', order.payment_group_code)->update(['status' => 'refunded'])
+    PaymentModel -> DB : UPDATE payments SET status = 'refunded' WHERE payment_group_code = ?
+    OrderService -> StockService : restoreStockForOrder(order) [UC-58]
+    StockService -> DB : UPDATE stock & INSERT stock_mutations (type='in')
+    OrderService -> DB : DB::commit()
+    OrderService -> Notif : notifyOrderRejectedAndRefund(order, reason)
+    OrderService --> Controller : cancelledOrder
+    Controller --> Seller : Tampilkan notifikasi penolakan & pengembalian stok berhasil
+end
+@enduml

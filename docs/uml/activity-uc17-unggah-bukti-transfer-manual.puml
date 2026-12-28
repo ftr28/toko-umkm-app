@@ -1,0 +1,29 @@
+@startuml UC17_Unggah_Bukti_Transfer_Manual
+skinparam shadowing false
+title Activity Diagram UC-17: Unggah Bukti Transfer Manual
+
+|Pembeli|
+start
+:Melakukan transfer ke rekening bank TokoKita sesuai total tagihan;
+:Mengisi form konfirmasi transfer\n(nama bank pengirim, nama pemilik rekening, unggah foto/PDF bukti);
+:Menekan "Kirim Bukti Pembayaran";
+
+|Sistem (Laravel)|
+:Validasi input form & file unggahan\n(MIME jpg/jpeg/png/pdf, ukuran maks 2 MB);
+if (Validasi lolos?) then (Tidak)
+  |Pembeli|
+  :Tampilkan pesan error validasi file/input;
+  stop
+else (Ya)
+  |Sistem (Laravel)|
+  :Simpan file bukti bayar ke storage/payment-proofs;
+  |Database (MySQL)|
+  :Jalankan DB Transaction:\nSimpan/update record payments (method='manual_transfer', proof_image);
+  :Update status orders terkait dari 'pending_payment'\nmenjadi 'awaiting_verification';
+  |Sistem (Laravel)|
+  :Kirim notifikasi ke Admin Platform untuk verifikasi (UC-50);
+  |Pembeli|
+  :Tampilkan status "Menunggu Verifikasi Pembayaran";
+  stop
+endif
+@enduml

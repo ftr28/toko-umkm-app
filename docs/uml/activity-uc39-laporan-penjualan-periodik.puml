@@ -1,0 +1,37 @@
+@startuml UC39_Laporan_Penjualan_Periodik
+skinparam shadowing false
+title Activity Diagram UC-39: Laporan Penjualan & Pendapatan Periodik [RPT-02]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Penjualan & Pendapatan";
+:Memilih filter rentang tanggal (start_date, end_date)\ndan pengelompokan periode (Harian / Bulanan);
+:Menekan "Tampilkan Laporan";
+
+|Sistem (Laravel)|
+:Validasi rentang tanggal (end_date >= start_date);
+if (Filter tanggal valid?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan error "Rentang tanggal tidak valid";
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Query tabel orders milik store_id pada rentang tanggal\ndengan filter hanya status valid (paid, processing, shipped, completed);
+  :Agregasi per periode (DATE / DATE_FORMAT):\n- Jumlah Order\n- Gross Sales (SUM subtotal)\n- Total Diskon Voucher (SUM discount_amount)\n- Total Ongkir (SUM shipping_cost)\n- Potongan Platform (SUM platform_fee)\n- Net Revenue;
+
+  |Sistem (Laravel)|
+  if (Data transaksi ditemukan?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan grafik/tabel kosong dengan pesan\n"Tidak ada transaksi valid pada periode ini";
+    stop
+  else (Ya)
+    :Hitung grand total seluruh metrik dan siapkan dataset Bar/Line Chart;
+    |Pemilik Toko|
+    :Melihat grafik perbandingan Gross vs Net Revenue dan tabel rekap periodik;
+    if (Ingin mencetak / mengunduh laporan?) then (Ya)
+      :Pilih "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+    endif
+    stop
+  endif
+endif
+@enduml

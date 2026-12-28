@@ -1,0 +1,53 @@
+@startuml Sequence_UC20_Batalkan_Pesanan_Belum_Bayar
+skinparam shadowing false
+title Sequence Diagram UC-20: Batalkan Pesanan Belum Bayar
+
+actor "Pembeli" as Buyer
+participant "BuyerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "OrderService" as OrderService
+participant "Order" as OrderModel
+participant "Payment" as PaymentModel
+participant "Voucher" as VoucherModel
+participant "StockService" as StockService
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /buyer/orders/{orderNumber}/cancel (cancel_reason)
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : cancel(authUser, order)
+Policy --> Controller : authorized
+
+Controller -> OrderService : cancelPendingOrder(order, reason)
+OrderService -> DB : DB::beginTransaction()
+OrderService -> OrderModel : where('id', order.id)->lockForUpdate()->first()
+OrderModel -> DB : SELECT * FROM orders WHERE id = ? FOR UPDATE
+DB --> OrderModel : lockedOrder
+
+alt Status pesanan bukan 'pending_payment'
+    OrderService -> DB : DB::rollBack()
+    OrderService --> Controller : InvalidOrderStatusException
+    Controller --> Buyer : Tampilkan pesan "Pesanan tidak dapat dibatalkan karena status telah berubah"
+else Status pesanan masih 'pending_payment'
+    OrderService -> OrderModel : update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => reason])
+    OrderModel -> DB : UPDATE orders SET status = 'cancelled', cancelled_at = NOW() WHERE id = ?
+    OrderService -> PaymentModel : where('payment_group_code', lockedOrder.payment_group_code)->update(['status' => 'failed'])
+    PaymentModel -> DB : UPDATE payments SET status = 'failed' WHERE payment_group_code = ?
+
+    opt Order menggunakan voucher
+        OrderService -> VoucherModel : decrementUsedCount(order.voucher_id)
+        VoucherModel -> DB : UPDATE vouchers SET used_count = used_count - 1 WHERE id = ? AND used_count > 0
+    end
+
+    OrderService -> StockService : restoreStockForOrder(lockedOrder) [UC-58 & UC-29]
+    StockService -> DB : UPDATE stock & INSERT stock_mutations (type='in')
+    StockService --> OrderService : restored
+
+    OrderService -> DB : DB::commit()
+    OrderService -> Notif : notifyOrderCancelled(buyer, seller, lockedOrder)
+    OrderService --> Controller : lockedOrder
+    Controller --> Buyer : Tampilkan status pesanan "Dibatalkan"
+end
+@enduml

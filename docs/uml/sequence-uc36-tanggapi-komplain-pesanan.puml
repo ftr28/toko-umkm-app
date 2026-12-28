@@ -1,0 +1,48 @@
+@startuml Sequence_UC36_Tanggapi_Komplain_Pesanan
+skinparam shadowing false
+title Sequence Diagram UC-36: Tanggapi Komplain Pesanan
+
+actor "Pemilik Toko" as Seller
+participant "ComplaintController" as Controller
+participant "SellerComplaintRequest" as Request
+participant "ComplaintPolicy" as Policy
+participant "Complaint" as ComplaintModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/complaints
+Controller -> ComplaintModel : forStore(storeId)->with('order')->get()
+ComplaintModel -> DB : SELECT complaints.* FROM complaints JOIN orders ON ... WHERE orders.store_id = ?
+DB --> ComplaintModel : complaints
+Controller --> Seller : Tampilkan daftar komplain & detail bukti pembeli
+
+Seller -> Controller : POST /seller/complaints/{id}/respond (seller_response, seller_evidence_file)
+Controller -> ComplaintModel : findOrFail(id)
+ComplaintModel -> DB : SELECT * FROM complaints WHERE id = ?
+DB --> ComplaintModel : complaint
+Controller -> Policy : respond(authUser, complaint)
+Policy --> Controller : authorized
+
+Controller -> Request : rules() / validate seller_response & evidence
+
+alt Validasi tidak lolos
+    Request --> Controller : ValidationException
+    Controller --> Seller : Tampilkan error validasi
+else Validasi lolos
+    Request --> Controller : validatedData
+    opt Ada bukti pendukung dari penjual
+        Controller -> Controller : Simpan file bukti penjual ke storage/complaints
+    end
+    Controller -> ComplaintModel : update(['seller_response' => resp, 'seller_evidence' => path, 'status' => 'under_review'])
+    ComplaintModel -> DB : UPDATE complaints SET seller_response = ?, status = 'under_review' WHERE id = ?
+    DB --> ComplaintModel : updated
+
+    par Kirim notifikasi paralel
+        Controller -> Notif : notifyComplaintResponded(complaint, 'buyer')
+    else
+        Controller -> Notif : notifyComplaintResponded(complaint, 'admin') [UC-52]
+    end
+
+    Controller --> Seller : Tampilkan status tiket "Menunggu Keputusan Admin"
+end
+@enduml

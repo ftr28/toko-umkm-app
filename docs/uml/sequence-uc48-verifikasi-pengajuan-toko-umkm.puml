@@ -1,0 +1,40 @@
+@startuml Sequence_UC48_Verifikasi_Pengajuan_Toko_UMKM
+skinparam shadowing false
+title Sequence Diagram UC-48: Verifikasi Pengajuan Toko UMKM
+
+actor "Admin Platform" as Admin
+participant "AdminStoreController" as Controller
+participant "Store" as StoreModel
+participant "User" as UserModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/stores/pending
+Controller -> StoreModel : where('status', 'pending')->with('owner')->latest()->paginate(20)
+StoreModel -> DB : SELECT * FROM stores WHERE status = 'pending'
+DB --> StoreModel : pendingStores
+Controller --> Admin : Tampilkan daftar pengajuan toko UMKM & dokumen verifikasi
+
+Admin -> Controller : GET /admin/stores/{id}
+Controller --> Admin : Tampilkan detail profil usaha, alamat, rekening bank, & dokumen KTP/NIB
+
+alt Data dan dokumen memenuhi syarat (Setujui / Approve)
+    Admin -> Controller : POST /admin/stores/{id}/approve
+    Controller -> DB : DB::beginTransaction()
+    Controller -> StoreModel : update(['status' => 'active', 'verified_at' => now(), 'is_open' => true])
+    StoreModel -> DB : UPDATE stores SET status = 'active', verified_at = NOW(), is_open = 1 WHERE id = ?
+    Controller -> UserModel : where('id', store.user_id)->update(['role' => 'seller'])
+    UserModel -> DB : UPDATE users SET role = 'seller' WHERE id = ?
+    Controller -> DB : DB::commit()
+    Controller -> Notif : notifyStoreApproved(store)
+    Controller --> Admin : Tampilkan notifikasi "Toko UMKM berhasil diaktifkan"
+else Ditolak (Reject)
+    Admin -> Controller : POST /admin/stores/{id}/reject (rejection_reason)
+    Controller -> Controller : Validasi rejection_reason wajib diisi
+    Controller -> StoreModel : update(['status' => 'rejected', 'rejection_reason' => reason])
+    StoreModel -> DB : UPDATE stores SET status = 'rejected', rejection_reason = ? WHERE id = ?
+    DB --> StoreModel : updated
+    Controller -> Notif : notifyStoreRejected(store, reason)
+    Controller --> Admin : Tampilkan notifikasi "Pengajuan toko ditolak"
+end
+@enduml

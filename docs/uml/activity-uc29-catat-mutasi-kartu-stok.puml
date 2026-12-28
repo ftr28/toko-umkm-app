@@ -1,0 +1,24 @@
+@startuml UC29_Catat_Mutasi_Kartu_Stok
+skinparam shadowing false
+title Activity Diagram UC-29: Catat Mutasi Kartu Stok
+
+|StockService (Sistem)|
+start
+:Menerima event perubahan stok\n(product_id, variant_id, type: in/out/adjustment,\nquantity, stock_before, stock_after, reference_type, reference_id, notes);
+
+:Validasi konsistensi matematis\n(stock_before, quantity, stock_after);
+
+|Database (MySQL)|
+:Insert baris immutable ke tabel stock_mutations\ndengan timestamp created_at dan created_by;
+
+|StockService (Sistem)|
+if (type == 'out' atau 'adjustment'?) then (Ya)
+  :Periksa ambang batas min_stock produk terkait;
+  if (stock_after <= min_stock?) then (Ya)
+    :Picu UC-30 (Notifikasi Stok Menipis);
+  endif
+endif
+
+:Kembalikan objek StockMutation yang tersimpan;
+stop
+@enduml

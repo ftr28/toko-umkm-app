@@ -1,0 +1,36 @@
+@startuml Sequence_UC34_Input_Nomor_Resi_Kirim
+skinparam shadowing false
+title Sequence Diagram UC-34: Input Nomor Resi & Kirim
+
+actor "Pemilik Toko" as Seller
+participant "SellerOrderController" as Controller
+participant "ShipOrderRequest" as Request
+participant "OrderPolicy" as Policy
+participant "OrderService" as OrderService
+participant "Order" as OrderModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : POST /seller/orders/{orderNumber}/ship (tracking_number)
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : ship(authUser, order)
+Policy --> Controller : authorized
+
+Controller -> Request : rules() / validate tracking_number
+
+alt Validasi gagal atau status != 'processing'
+    Request --> Controller : ValidationException
+    Controller --> Seller : Tampilkan pesan error "Nomor resi tidak valid"
+else Validasi lolos & status == 'processing'
+    Request --> Controller : validatedData
+    Controller -> OrderService : markAsShipped(order, trackingNumber)
+    OrderService -> OrderModel : update(['tracking_number' => trackingNumber, 'status' => 'shipped', 'shipped_at' => now()])
+    OrderModel -> DB : UPDATE orders SET tracking_number = ?, status = 'shipped', shipped_at = NOW() WHERE id = ?
+    DB --> OrderModel : updated
+    OrderService -> Notif : notifyOrderShipped(order, trackingNumber)
+    OrderService --> Controller : shippedOrder
+    Controller --> Seller : Tampilkan status pesanan "Dalam Pengiriman (Dikirim)"
+end
+@enduml

@@ -1,0 +1,36 @@
+@startuml UC14_Kunci_Kurangi_Stok_Atomik
+skinparam shadowing false
+title Activity Diagram UC-14: Kunci & Kurangi Stok Atomik
+
+|CheckoutService|
+start
+:Menerima daftar item pesanan dalam DB::transaction();
+
+repeat
+  :Ambil item berikutnya (product_id, variant_id, qty);
+  |Database (MySQL)|
+  if (Produk memiliki varian (variant_id != null)?) then (Ya)
+    :SELECT * FROM product_variants WHERE id = variant_id FOR UPDATE;
+    :Ambil nilai stock saat ini sebagai stock_before;
+  else (Tidak)
+    :SELECT * FROM products WHERE id = product_id FOR UPDATE;
+    :Ambil nilai stock saat ini sebagai stock_before;
+  endif
+
+  |CheckoutService|
+  if (stock_before >= qty?) then (Tidak)
+    :Lempar InsufficientStockException;
+    :Picu Rollback seluruh transaksi checkout;
+    stop
+  else (Ya)
+    :Hitung stock_after = stock_before - qty;
+    |Database (MySQL)|
+    :Update kolom stock = stock_after pada product / variant;
+    |CheckoutService|
+    :Panggil UC-29 (Catat Mutasi Kartu Stok:\ntype='out', qty, stock_before, stock_after, ref='order');
+  endif
+repeat while (Masih ada item berikutnya?) is (Ya) not (Tidak)
+
+:Kembalikan status sukses penguncian & pengurangan stok;
+stop
+@enduml

@@ -1,0 +1,43 @@
+@startuml Sequence_UC06_Lihat_Beranda_Katalog
+skinparam shadowing false
+title Sequence Diagram UC-06: Lihat Beranda & Katalog Produk
+
+actor "Pengunjung" as Guest
+participant "CatalogController" as Controller
+participant "Cache" as Cache
+participant "Category" as CategoryModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Guest -> Controller : GET / atau GET /katalog
+Controller -> Cache : get('categories.active')
+
+alt Cache kategori tidak tersedia
+    Cache --> Controller : null
+    Controller -> CategoryModel : where('is_active', true)->get()
+    CategoryModel -> DB : SELECT * FROM categories WHERE is_active = 1
+    DB --> CategoryModel : categories
+    CategoryModel --> Controller : categories
+    Controller -> Cache : put('categories.active', categories, ttl)
+else Cache tersedia
+    Cache --> Controller : categories
+end
+
+Controller -> ProductModel : scopeActiveFromOpenStores()->with(['primaryImage', 'store'])->paginate(20)
+ProductModel -> DB : SELECT products.* FROM products INNER JOIN stores ...\nWHERE products.is_active = 1 AND stores.status = 'active' AND stores.is_open = 1
+DB --> ProductModel : paginatedProducts
+ProductModel --> Controller : products
+
+Controller -> ProductModel : scopeBestSellers()->latest()->take(8)->get()
+ProductModel -> DB : SELECT * FROM products ORDER BY sold_count DESC LIMIT 8
+DB --> ProductModel : featuredProducts
+ProductModel --> Controller : featuredProducts
+
+Controller -> Controller : calculateEffectivePrices(products) & susun pagination
+
+alt Ada produk aktif
+    Controller --> Guest : Render halaman Beranda/Katalog (kategori, banner, grid produk)
+else Tidak ada produk aktif
+    Controller --> Guest : Tampilkan informasi "Belum ada produk tersedia"
+end
+@enduml

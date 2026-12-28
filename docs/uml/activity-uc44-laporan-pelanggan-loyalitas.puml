@@ -1,0 +1,29 @@
+@startuml UC44_Laporan_Pelanggan_Loyalitas
+skinparam shadowing false
+title Activity Diagram UC-44: Laporan Pelanggan & Loyalitas Pembeli [RPT-07]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Pelanggan & Loyalitas";
+:Memilih rentang tanggal dan kriteria pengurutan\n(Total Belanja Tertinggi / Frekuensi Order Terbanyak / Transaksi Terbaru);
+
+|Database (MySQL)|
+:Query tabel orders (status valid, milik store_id) join users (buyer);
+:GROUP BY buyer_id:\n- COUNT(id) AS frekuensi_order\n- SUM(total_amount) AS total_belanja\n- AVG(total_amount) AS rata_rata_order_AOV\n- MAX(paid_at) AS transaksi_terakhir;
+
+|Sistem (Laravel)|
+if (Ada data pelanggan pada periode?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan "Belum ada data pelanggan pada periode ini";
+  stop
+else (Ya)
+  :Klasifikasikan Pembeli Baru (frekuensi == 1) vs Repeat Buyer (frekuensi > 1);
+  :Siapkan dataset grafik perbandingan Pembeli Baru vs Repeat Buyer & Top Customer;
+  |Pemilik Toko|
+  :Melihat grafik retensi pelanggan dan tabel daftar loyalitas pembeli;
+  if (Ingin ekspor laporan?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

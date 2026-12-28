@@ -1,0 +1,39 @@
+@startuml UC20_Batalkan_Pesanan_Belum_Bayar
+skinparam shadowing false
+title Activity Diagram UC-20: Batalkan Pesanan Belum Bayar
+
+|Pembeli|
+start
+:Membuka detail pesanan berstatus 'pending_payment';
+:Menekan tombol "Batalkan Pesanan" dan memilih alasan pembatalan;
+:Menekan "Konfirmasi Pembatalan";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan (order.buyer_id == auth.id);
+:Mulai DB::transaction();
+
+|Database (MySQL)|
+:Kunci baris pesanan dengan SELECT ... FOR UPDATE;
+
+|Sistem (Laravel)|
+if (Status pesanan masih 'pending_payment'?) then (Tidak)
+  :Rollback DB::transaction();
+  |Pembeli|
+  :Tampilkan pesan "Pesanan tidak dapat dibatalkan karena status telah berubah";
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Update status order menjadi 'cancelled', cancelled_at = now(), alasan;
+  :Update payment terkait menjadi 'failed'/'cancelled';
+  if (Order menggunakan voucher?) then (Ya)
+    :Kurangi used_count pada tabel vouchers (jika masih > 0);
+  endif
+  |Sistem (Laravel)|
+  :Jalankan UC-58 (Kembalikan Stok Otomatis untuk seluruh order_items)\ndan UC-29 (Catat mutasi stok 'in' / pengembalian);
+  :Commit DB::transaction();
+  :Kirim notifikasi pembatalan ke Pembeli & Penjual;
+  |Pembeli|
+  :Tampilkan status pesanan "Dibatalkan";
+  stop
+endif
+@enduml

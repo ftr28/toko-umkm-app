@@ -1,0 +1,59 @@
+@startuml UC02_Login_Logout
+skinparam shadowing false
+title Activity Diagram UC-02: Login & Logout
+
+|Pengguna|
+start
+if (Aksi yang dipilih?) then (Login)
+  :Membuka halaman login;
+  :Memasukkan email dan password;
+  :Menekan tombol "Masuk";
+
+  |Sistem (Laravel)|
+  :Validasi input email dan password tidak kosong;
+  :Cek rate limiter percobaan login;
+  if (Melebihi batas percobaan?) then (Ya)
+    |Pengguna|
+    :Tampilkan pesan tunggu beberapa menit (Throttle);
+    stop
+  else (Tidak)
+    |Database (MySQL)|
+    :Cari user berdasarkan email pada tabel users;
+    |Sistem (Laravel)|
+    if (Kredensial cocok & user ditemukan?) then (Tidak)
+      :Catat kegagalan pada rate limiter;
+      |Pengguna|
+      :Tampilkan pesan "Email atau password salah";
+      stop
+    else (Ya)
+      if (Status user is_active == true?) then (Tidak)
+        |Pengguna|
+        :Tampilkan pesan "Akun dinonaktifkan/suspended";
+        stop
+      else (Ya)
+        |Sistem (Laravel)|
+        :Buat session terautentikasi & regenerate CSRF token;
+        if (Role pengguna?) then (admin)
+          |Pengguna|
+          :Redirect ke Dashboard Admin Platform;
+        elseif (seller) then
+          |Pengguna|
+          :Redirect ke Dashboard Toko Seller;
+        else (buyer)
+          |Pengguna|
+          :Redirect ke Halaman Beranda / Tujuan sebelumnya;
+        endif
+        stop
+      endif
+    endif
+  endif
+else (Logout)
+  |Pengguna|
+  :Menekan tombol "Keluar / Logout";
+  |Sistem (Laravel)|
+  :Invalidate session aktif & regenerate CSRF token;
+  |Pengguna|
+  :Redirect ke halaman utama / login;
+  stop
+endif
+@enduml

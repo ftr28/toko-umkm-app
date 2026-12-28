@@ -1,0 +1,33 @@
+@startuml UC36_Tanggapi_Komplain_Pesanan
+skinparam shadowing false
+title Activity Diagram UC-36: Tanggapi Komplain Pesanan
+
+|Pemilik Toko|
+start
+:Membuka menu "Komplain Pesanan" dan memilih tiket berstatus 'open';
+:Membaca alasan, kronologi, dan bukti foto/video dari pembeli;
+:Menulis tanggapan resmi toko serta melampirkan bukti pendukung (opsional)\n(mis. foto packing sebelum kirim atau tawaran solusi);
+:Menekan "Kirim Tanggapan";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan order pada toko penjual;
+:Validasi tanggapan tidak kosong & file lampiran jika ada;
+if (Validasi lolos?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan error validasi;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Simpan tanggapan penjual pada tiket complaint;
+  :Update status tiket menjadi 'under_review' agar dimediasi Admin (UC-52);
+  |Sistem (Laravel)|
+  fork
+    :Kirim notifikasi tanggapan ke Pembeli;
+  fork again
+    :Kirim notifikasi ke Admin Platform untuk keputusan mediasi;
+  end fork
+  |Pemilik Toko|
+  :Tampilkan status tiket "Menunggu Keputusan Admin";
+  stop
+endif
+@enduml

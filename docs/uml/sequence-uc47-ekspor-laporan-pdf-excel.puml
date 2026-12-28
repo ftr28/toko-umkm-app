@@ -1,0 +1,36 @@
+@startuml Sequence_UC47_Ekspor_Laporan_PDF_Excel
+skinparam shadowing false
+title Sequence Diagram UC-47: Ekspor Laporan (PDF / Excel)
+
+actor "Seller / Admin" as Actor
+participant "ReportExportController" as Controller
+participant "ReportService" as ReportService
+participant "PdfService" as PdfService
+participant "ExcelExportService" as ExcelService
+database "Database\n(MySQL)" as DB
+
+Actor -> Controller : GET /reports/export/{reportType}?format=pdf|xlsx&filters...
+Controller -> Controller : authorizeReportAccess()
+Controller -> ReportService : getFullExportDataset(reportType, scopeId, filters)
+ReportService -> DB : Execute query laporan lengkap tanpa pagination
+DB --> ReportService : datasetRows
+ReportService --> Controller : dataset
+
+alt Jumlah data == 0
+    Controller --> Actor : Redirect back dengan peringatan "Tidak ada data untuk diekspor"
+else Jumlah data > 0
+    alt Format == 'pdf'
+        Controller -> Controller : buildExportMetadata()
+        Controller -> PdfService : renderReportPdf(reportType, dataset, metadata)
+        PdfService --> Controller : PDF Binary Stream
+        Controller --> Actor : Unduh file Laporan-{nama}-{tanggal}.pdf
+    else Format == 'xlsx' atau 'csv'
+        Controller -> ExcelService : generateSpreadsheet(reportType, dataset, metadata)
+        ExcelService -> ExcelService : formatWorksheetHeaders()
+        ExcelService -> ExcelService : applyCurrencyFormatting()
+        ExcelService -> ExcelService : appendSummaryTotalRow()
+        ExcelService --> Controller : Spreadsheet File (.xlsx/.csv)
+        Controller --> Actor : Unduh file Laporan-{nama}-{tanggal}.xlsx
+    end
+end
+@enduml

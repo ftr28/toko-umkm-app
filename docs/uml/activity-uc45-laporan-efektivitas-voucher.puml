@@ -1,0 +1,29 @@
+@startuml UC45_Laporan_Efektivitas_Voucher
+skinparam shadowing false
+title Activity Diagram UC-45: Laporan Efektivitas Voucher & Promosi [RPT-08]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Efektivitas Voucher";
+:Memilih filter rentang tanggal dan status voucher (Semua / Aktif / Berakhir);
+
+|Database (MySQL)|
+:Query tabel vouchers milik store_id left join orders\n(status valid pada rentang tanggal);
+:Hitung per voucher:\n- Kuota Awal & Jumlah Terpakai\n- Tingkat Utilisasi (%)\n- Total Potongan Diskon Diberikan (SUM discount_amount)\n- Total Omzet Dihasilkan (SUM subtotal);
+
+|Sistem (Laravel)|
+if (Data voucher ditemukan?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan "Belum ada voucher atau transaksi bervoucher";
+  stop
+else (Ya)
+  :Hitung rasio biaya diskon terhadap omzet yang dihasilkan (ROI Promosi);
+  :Siapkan dataset grafik perbandingan performa antar kode voucher;
+  |Pemilik Toko|
+  :Melihat grafik efektivitas promosi & tabel metrik setiap voucher;
+  if (Ingin ekspor laporan?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

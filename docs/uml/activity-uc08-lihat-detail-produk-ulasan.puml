@@ -1,0 +1,35 @@
+@startuml UC08_Lihat_Detail_Produk_Ulasan
+skinparam shadowing false
+title Activity Diagram UC-08: Lihat Detail Produk & Ulasan
+
+|Pengunjung|
+start
+:Mengklik kartu produk pada katalog atau storefront;
+
+|Sistem (Laravel)|
+:Terima parameter slug produk;
+
+|Database (MySQL)|
+:Query detail produk beserta relasi\n(store, category, images, active variants);
+
+if (Produk ditemukan & toko aktif?) then (Tidak)
+  |Pengunjung|
+  :Tampilkan halaman 404 "Produk tidak tersedia";
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Query daftar ulasan (reviews) terverifikasi beserta balasan penjual\ndengan pagination & distribusi rating (1-5);
+  |Sistem (Laravel)|
+  :Siapkan galeri foto, matriks pilihan varian & stok,\nserta info ongkir estimasi asal toko;
+  |Pengunjung|
+  :Melihat foto produk, deskripsi, harga, stok, profil singkat toko,\ndan ulasan pembeli sebelumnya;
+  if (Memilih varian produk?) then (Ya)
+    :Pilih opsi varian (ukuran/warna);
+    |Sistem (Laravel)|
+    :Perbarui tampilan harga dan stok varian secara dinamis (Alpine.js);
+    |Pengunjung|
+    :Lihat ketersediaan stok varian terpilih;
+  endif
+  stop
+endif
+@enduml

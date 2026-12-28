@@ -1,0 +1,52 @@
+@startuml Sequence_UC21_Konfirmasi_Pesanan_Diterima
+skinparam shadowing false
+title Sequence Diagram UC-21: Konfirmasi Pesanan Diterima
+
+actor "Pembeli" as Buyer
+participant "BuyerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "OrderService" as OrderService
+participant "EscrowService" as EscrowService
+participant "Order" as OrderModel
+participant "Store" as StoreModel
+participant "StoreBalanceLog" as BalanceLogModel
+participant "Product" as ProductModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /buyer/orders/{orderNumber}/confirm-received
+Controller -> OrderModel : where('order_number', orderNumber)->with('items')->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : confirmReceived(authUser, order)
+Policy --> Controller : authorized
+
+alt Status pesanan != 'shipped'
+    Controller --> Buyer : Tampilkan pesan "Aksi tidak valid untuk status pesanan saat ini"
+else Status pesanan == 'shipped'
+    Controller -> OrderService : completeOrder(order)
+    OrderService -> DB : DB::beginTransaction()
+    OrderService -> OrderModel : update(['status' => 'completed', 'completed_at' => now()])
+    OrderModel -> DB : UPDATE orders SET status = 'completed', completed_at = NOW() WHERE id = ?
+
+    OrderService -> EscrowService : releaseFundsToStore(order)
+    EscrowService -> EscrowService : Hitung netAmount = (subtotal - discount + ongkir) - platform_fee
+    EscrowService -> StoreModel : where('id', order.store_id)->lockForUpdate()->first()
+    StoreModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
+    EscrowService -> StoreModel : increment('balance', netAmount)
+    StoreModel -> DB : UPDATE stores SET balance = balance + ? WHERE id = ?
+    EscrowService -> BalanceLogModel : create(store_id, order_id, type='credit', netAmount, balance_before, balance_after)
+    BalanceLogModel -> DB : INSERT INTO store_balance_logs (...)
+    EscrowService --> OrderService : netAmount
+
+    loop Untuk setiap item dalam order.items
+        OrderService -> ProductModel : where('id', item.product_id)->increment('sold_count', item.quantity)
+        ProductModel -> DB : UPDATE products SET sold_count = sold_count + ? WHERE id = ?
+    end
+
+    OrderService -> DB : DB::commit()
+    OrderService -> Notif : notifyOrderCompleted(order, netAmount, false)
+    OrderService --> Controller : completedOrder
+    Controller --> Buyer : Tampilkan status "Selesai" dan tombol "Beri Ulasan Produk" [UC-22]
+end
+@enduml

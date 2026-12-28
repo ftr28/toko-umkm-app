@@ -1,0 +1,33 @@
+@startuml UC21_Konfirmasi_Pesanan_Diterima
+skinparam shadowing false
+title Activity Diagram UC-21: Konfirmasi Pesanan Diterima
+
+|Pembeli|
+start
+:Membuka detail pesanan berstatus 'shipped';
+:Memeriksa paket fisik telah diterima dengan baik;
+:Menekan tombol "Pesanan Diterima";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan (order.buyer_id == auth.id);
+if (Status pesanan == 'shipped'?) then (Tidak)
+  |Pembeli|
+  :Tampilkan pesan "Aksi tidak valid untuk status pesanan saat ini";
+  stop
+else (Ya)
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  :Hitung dana bersih untuk penjual:\nnet_amount = (subtotal - discount_amount + shipping_cost) - platform_fee;
+  |Database (MySQL)|
+  :Update order status = 'completed', completed_at = now();
+  :Kunci baris toko (stores FOR UPDATE) dan tambah stores.balance += net_amount;
+  :Catat log pemasukan saldo toko pada tabel store_balance_logs;
+  :Increment sold_count pada masing-masing produk terjual;
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  :Kirim notifikasi ke Penjual bahwa pesanan selesai & saldo telah masuk;
+  |Pembeli|
+  :Tampilkan status "Selesai" dan tombol "Beri Ulasan Produk" (UC-22);
+  stop
+endif
+@enduml

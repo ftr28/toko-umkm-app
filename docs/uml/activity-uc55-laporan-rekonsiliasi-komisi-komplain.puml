@@ -1,0 +1,36 @@
+@startuml UC55_Laporan_Rekonsiliasi_Komisi_Komplain
+skinparam shadowing false
+title Activity Diagram UC-55: Laporan Rekonsiliasi Pembayaran, Komisi & Komplain [RPT-12]
+
+|Admin Platform|
+start
+:Membuka menu "Laporan -> Rekonsiliasi Pembayaran, Komisi & Komplain";
+:Memilih rentang tanggal, metode pembayaran (Gateway / Manual),\ndan status withdraw/komplain;
+
+|Sistem (Laravel)|
+:Verifikasi role == 'admin' dan validasi rentang tanggal;
+
+|Database (MySQL)|
+fork
+  :Rekap transaksi pembayaran masuk berdasarkan metode & kanal\n(Midtrans VA/QRIS vs Transfer Manual) serta statusnya;
+fork again
+  :Hitung total komisi/biaya layanan platform dari order 'completed'\ndibandingkan total dana yang dicairkan (withdraw approved/pending);
+fork again
+  :Agregasi statistik tiket komplain\n(total open, under_review, resolved_refund, resolved_seller);
+end fork
+
+|Sistem (Laravel)|
+:Susun grafik proporsi metode pembayaran (Pie/Donut Chart)\ndan tabel rekonsiliasi keuangan platform;
+
+|Admin Platform|
+if (Data ditemukan?) then (Tidak)
+  :Tampilkan pesan "Tidak ada data transaksi pada rentang tanggal ini";
+  stop
+else (Ya)
+  :Melihat grafik metode bayar, ringkasan selisih dana escrow vs payout,\ntabel komisi, dan ringkasan penyelesaian komplain;
+  if (Ingin mengekspor laporan rekonsiliasi?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

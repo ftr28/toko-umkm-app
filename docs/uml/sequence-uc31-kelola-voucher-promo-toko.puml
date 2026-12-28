@@ -1,0 +1,45 @@
+@startuml Sequence_UC31_Kelola_Voucher_Promo_Toko
+skinparam shadowing false
+title Sequence Diagram UC-31: Kelola Voucher & Promo Toko
+
+actor "Pemilik Toko" as Seller
+participant "SellerVoucherController" as Controller
+participant "VoucherRequest" as Request
+participant "VoucherPolicy" as Policy
+participant "Voucher" as VoucherModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/vouchers
+Controller -> VoucherModel : where('store_id', storeId)->latest()->get()
+VoucherModel -> DB : SELECT * FROM vouchers WHERE store_id = ?
+DB --> VoucherModel : vouchers
+Controller --> Seller : Tampilkan daftar voucher toko
+
+alt Buat / Ubah Voucher
+    Seller -> Controller : POST/PUT /seller/vouchers (code, type, value, max_discount, min_purchase, quota, starts_at, ends_at)
+    opt Mode Ubah Voucher
+        Controller -> Policy : update(authUser, voucher)
+        Policy --> Controller : authorized
+    end
+    Controller -> Request : rules() / validate periode, potongan & kode unik
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Seller : Tampilkan pesan error validasi
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> VoucherModel : updateOrCreate(validatedData)
+        VoucherModel -> DB : INSERT/UPDATE vouchers
+        DB --> VoucherModel : voucher
+        Controller --> Seller : Tampilkan notifikasi "Voucher toko berhasil disimpan"
+    end
+else Aktifkan / Nonaktifkan Voucher
+    Seller -> Controller : PATCH /seller/vouchers/{id}/toggle
+    Controller -> Policy : update(authUser, voucher)
+    Policy --> Controller : authorized
+    Controller -> VoucherModel : update(['is_active' => !voucher.is_active])
+    VoucherModel -> DB : UPDATE vouchers SET is_active = ? WHERE id = ?
+    DB --> VoucherModel : updated
+    Controller --> Seller : Perbarui tampilan status voucher
+end
+@enduml

@@ -1,0 +1,32 @@
+@startuml UC35_Balas_Ulasan_Pembeli
+skinparam shadowing false
+title Activity Diagram UC-35: Balas Ulasan Pembeli
+
+|Pemilik Toko|
+start
+:Membuka menu "Ulasan Pembeli" di Dashboard Seller;
+
+|Database (MySQL)|
+:Ambil daftar reviews pada produk milik store_id\n(filter: semua atau belum dibalas);
+
+|Pemilik Toko|
+:Memilih ulasan yang ingin dibalas;
+:Menulis teks balasan resmi toko dan menekan "Kirim Balasan";
+
+|Sistem (Laravel)|
+:Verifikasi Policy bahwa ulasan berasal dari produk milik toko tersebut;
+:Validasi teks balasan tidak kosong dan panjang maksimal sesuai aturan;
+if (Validasi lolos?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan pesan error validasi;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Update record pada tabel reviews:\nisi seller_reply dan replied_at = now();
+  |Sistem (Laravel)|
+  :Kirim notifikasi ke Pembeli bahwa ulasannya telah dibalas toko;
+  |Pemilik Toko|
+  :Tampilkan balasan pada daftar ulasan & halaman detail produk;
+  stop
+endif
+@enduml

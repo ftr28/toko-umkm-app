@@ -1,0 +1,36 @@
+@startuml Sequence_UC40_Laporan_Rincian_Transaksi
+skinparam shadowing false
+title Sequence Diagram UC-40: Laporan Rincian Transaksi Pesanan [RPT-03]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportFilterRequest" as Request
+participant "ReportService" as Service
+participant "Order" as OrderModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/transactions?start_date=...&end_date=...&status=...&payment_method=...
+Controller -> Request : validatedForStore(user.store.id)
+Request --> Controller : validatedFilters
+
+Controller -> Service : getTransactionDetailReport(storeId, validatedFilters)
+Service -> OrderModel : filterReport(storeId, filters)->with(['buyer', 'payment', 'items'])->paginate(25)
+OrderModel -> DB : SELECT orders.*, users.name, payments.method FROM orders\nJOIN users ON ... LEFT JOIN payments ON ... WHERE orders.store_id = ?
+DB --> OrderModel : paginatedOrders
+OrderModel --> Service : paginatedOrders
+
+Service -> OrderModel : getTransactionTotals(storeId, filters)
+OrderModel -> DB : SELECT COUNT(*), SUM(total_amount) FROM orders WHERE store_id = ? AND ...
+DB --> OrderModel : summaryTotals
+Service --> Controller : {orders, summaryTotals}
+
+alt Tidak ada baris transaksi
+    Controller --> Seller : Tampilkan tabel kosong "Tidak ada transaksi sesuai filter"
+else Ada baris transaksi
+    Controller --> Seller : Tampilkan tabel rincian (Invoice, Tanggal, Pembeli, Item, Kurir, Metode Bayar, Total, Status)
+
+    opt Pemilik Toko ingin ekspor seluruh hasil filter
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

@@ -1,0 +1,45 @@
+@startuml Sequence_UC09_Lihat_Storefront_Toko
+skinparam shadowing false
+title Sequence Diagram UC-09: Lihat Storefront Toko
+
+actor "Pengunjung" as Guest
+participant "StorefrontController" as Controller
+participant "Store" as StoreModel
+participant "StoreCategory" as StoreCatModel
+participant "Product" as ProductModel
+participant "Voucher" as VoucherModel
+database "Database\n(MySQL)" as DB
+
+Guest -> Controller : GET /toko/{slug}
+Controller -> StoreModel : where('slug', slug)->first()
+StoreModel -> DB : SELECT * FROM stores WHERE slug = ? LIMIT 1
+DB --> StoreModel : store / null
+StoreModel --> Controller : Store / null
+
+alt Toko tidak ditemukan atau status != 'active'
+    Controller --> Guest : HTTP 404 "Toko sedang tidak aktif"
+else Toko ditemukan & aktif
+    Controller -> StoreCatModel : where('store_id', store.id)->orderBy('sort_order')->get()
+    StoreCatModel -> DB : SELECT * FROM store_categories WHERE store_id = ?
+    DB --> StoreCatModel : etalaseList
+    StoreCatModel --> Controller : etalaseList
+
+    Controller -> ProductModel : where('store_id', store.id)->active()->filter(etalase, keyword)->paginate(20)
+    ProductModel -> DB : SELECT * FROM products WHERE store_id = ? AND is_active = 1
+    DB --> ProductModel : storeProducts
+    ProductModel --> Controller : storeProducts
+
+    Controller -> VoucherModel : where('store_id', store.id)->available()->get()
+    VoucherModel -> DB : SELECT * FROM vouchers WHERE store_id = ? AND is_active = 1 AND used_count < quota
+    DB --> VoucherModel : activeVouchers
+    VoucherModel --> Controller : activeVouchers
+
+    Controller -> StoreModel : getRatingAndSoldSummary(store.id)
+    StoreModel -> DB : SELECT AVG(rating_avg), SUM(sold_count) FROM products WHERE store_id = ?
+    DB --> StoreModel : summary
+    StoreModel --> Controller : summary
+
+    Controller -> Controller : resolveOperationalStatus(store)
+    Controller --> Guest : Tampilkan storefront (banner, logo, lokasi, status buka/tutup, voucher, etalase, produk)
+end
+@enduml

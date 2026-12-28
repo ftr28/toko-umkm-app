@@ -1,0 +1,67 @@
+@startuml Sequence_UC16_Bayar_Payment_Gateway
+skinparam shadowing false
+title Sequence Diagram UC-16: Bayar via Payment Gateway (Midtrans Sandbox)
+
+actor "Pembeli" as Buyer
+participant "PaymentController" as Controller
+participant "PaymentService" as Service
+participant "Payment" as PaymentModel
+participant "Order" as OrderModel
+participant "StockService" as StockService
+participant "NotificationService" as Notif
+participant "Payment Gateway\n(Midtrans)" as Midtrans
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /payments/{code}/snap-token
+Controller -> Service : createSnapTransaction(paymentGroupCode)
+Service -> PaymentModel : firstOrCreate(['payment_group_code' => code, 'status' => 'pending'])
+PaymentModel -> DB : SELECT/INSERT payments
+DB --> PaymentModel : payment
+
+Service -> Midtrans : POST /snap/v1/transactions (order_id, gross_amount, items, customer)
+Midtrans --> Service : snap_token & redirect_url
+Service -> PaymentModel : update(['method' => 'gateway', 'gateway_reference' => snap_token])
+PaymentModel -> DB : UPDATE payments SET ...
+Service --> Controller : snap_token
+Controller --> Buyer : Buka popup Midtrans Snap
+
+Buyer -> Midtrans : Pilih kanal (VA / QRIS / E-Wallet) & selesaikan pembayaran
+Midtrans -> Controller : POST /webhooks/midtrans (JSON notification payload + signature_key)
+Controller -> Service : handleWebhook(payload)
+Service -> Service : verifySignatureSHA512(order_id, status_code, gross_amount, serverKey)
+
+alt Signature Key tidak valid
+    Service -> Service : Catat log peringatan keamanan
+    Service --> Controller : InvalidSignatureException
+    Controller --> Midtrans : HTTP 403 Forbidden
+else Signature Key valid
+    Service -> PaymentModel : where('payment_group_code', orderId)->firstOrFail()
+    PaymentModel -> DB : SELECT * FROM payments WHERE payment_group_code = ?
+    DB --> PaymentModel : payment
+
+    alt Status transaksi == 'settlement' atau 'capture'
+        Service -> DB : DB::transaction()
+        Service -> PaymentModel : update(['status' => 'paid', 'paid_at' => now(), 'payload_json' => payload])
+        PaymentModel -> DB : UPDATE payments SET status = 'paid', paid_at = NOW()
+        Service -> OrderModel : updateOrdersStatusByGroup(code, 'paid')
+        OrderModel -> DB : UPDATE orders SET status = 'paid', paid_at = NOW() WHERE payment_group_code = ?
+        Service -> DB : DB::commit()
+        Service -> Notif : notifyPaymentConfirmed(buyer, sellers)
+    else Status transaksi == 'expire' / 'cancel' / 'deny'
+        Service -> DB : DB::transaction()
+        Service -> PaymentModel : update(['status' => 'expired', 'payload_json' => payload])
+        PaymentModel -> DB : UPDATE payments SET status = 'expired'
+        Service -> OrderModel : cancelOrdersByGroup(code)
+        OrderModel -> DB : UPDATE orders SET status = 'cancelled', cancelled_at = NOW()
+        Service -> StockService : restoreStockForOrders(orders) [UC-58]
+        StockService -> DB : UPDATE stock & INSERT stock_mutations
+        Service -> DB : DB::commit()
+    else Status transaksi == 'pending'
+        Service -> PaymentModel : update(['payload_json' => payload])
+        PaymentModel -> DB : UPDATE payments SET payload_json = ?
+    end
+
+    Service --> Controller : ok
+    Controller --> Midtrans : HTTP 200 OK
+end
+@enduml

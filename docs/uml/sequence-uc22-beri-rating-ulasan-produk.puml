@@ -1,0 +1,57 @@
+@startuml Sequence_UC22_Beri_Rating_Ulasan_Produk
+skinparam shadowing false
+title Sequence Diagram UC-22: Beri Rating & Ulasan Produk
+
+actor "Pembeli" as Buyer
+participant "ReviewController" as Controller
+participant "ReviewRequest" as Request
+participant "OrderPolicy" as Policy
+participant "Order" as OrderModel
+participant "Review" as ReviewModel
+participant "Product" as ProductModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /buyer/orders/{orderNumber}/reviews (order_item_id, rating, comment, photo)
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : review(authUser, order)
+Policy --> Controller : authorized
+
+Controller -> ReviewModel : where('order_item_id', orderItemId)->exists()
+ReviewModel -> DB : SELECT EXISTS(SELECT 1 FROM reviews WHERE order_item_id = ?)
+DB --> ReviewModel : alreadyReviewed
+
+alt Sudah pernah diulas atau status != 'completed'
+    Controller --> Buyer : Tampilkan pesan "Anda sudah mengulas produk pada pesanan ini"
+else Belum pernah diulas & order completed
+    Controller -> Request : rules() / validate rating, comment & photo
+
+    alt Input tidak valid
+        Request --> Controller : ValidationException
+        Controller --> Buyer : Tampilkan pesan error validasi
+    else Input valid
+        Request --> Controller : validatedData
+        opt Ada foto ulasan
+            Controller -> Controller : Simpan foto ulasan ke storage/reviews
+        end
+
+        Controller -> DB : DB::beginTransaction()
+        Controller -> ReviewModel : create(reviewData)
+        ReviewModel -> DB : INSERT INTO reviews (...)
+        DB --> ReviewModel : review
+
+        Controller -> ReviewModel : where('product_id', productId)->avg('rating')
+        ReviewModel -> DB : SELECT AVG(rating) FROM reviews WHERE product_id = ?
+        DB --> ReviewModel : avgRating
+
+        Controller -> ProductModel : where('id', productId)->update(['rating_avg' => avgRating])
+        ProductModel -> DB : UPDATE products SET rating_avg = ? WHERE id = ?
+        Controller -> DB : DB::commit()
+
+        Controller -> Notif : notifyNewReview(review)
+        Controller --> Buyer : Tampilkan ulasan pada halaman detail produk
+    end
+end
+@enduml

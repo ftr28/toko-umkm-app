@@ -1,0 +1,37 @@
+@startuml Sequence_UC08_Lihat_Detail_Produk_Ulasan
+skinparam shadowing false
+title Sequence Diagram UC-08: Lihat Detail Produk & Ulasan
+
+actor "Pengunjung" as Guest
+participant "CatalogController" as Controller
+participant "Product" as ProductModel
+participant "Review" as ReviewModel
+database "Database\n(MySQL)" as DB
+
+Guest -> Controller : GET /produk/{slug}
+Controller -> ProductModel : where('slug', slug)->with(['store', 'category', 'images', 'activeVariants'])->first()
+ProductModel -> DB : SELECT * FROM products WHERE slug = ? LIMIT 1\n+ eager load store, category, product_images, product_variants
+DB --> ProductModel : product / null
+ProductModel --> Controller : Product / null
+
+alt Produk tidak ditemukan atau toko tidak aktif
+    Controller --> Guest : HTTP 404 "Produk tidak tersedia"
+else Produk ditemukan & toko aktif
+    Controller -> ReviewModel : where('product_id', product.id)->with('buyer')->paginate(10)
+    ReviewModel -> DB : SELECT * FROM reviews WHERE product_id = ? ORDER BY created_at DESC
+    DB --> ReviewModel : paginatedReviews
+    ReviewModel --> Controller : reviews
+
+    Controller -> ReviewModel : getRatingDistribution(product.id)
+    ReviewModel -> DB : SELECT rating, COUNT(*) FROM reviews WHERE product_id = ? GROUP BY rating
+    DB --> ReviewModel : ratingStats
+    ReviewModel --> Controller : ratingStats
+
+    Controller -> Controller : prepareVariantMatrix(product)
+    Controller --> Guest : Tampilkan detail produk, harga, stok, profil toko, dan ulasan
+
+    opt Pengunjung memilih opsi varian di UI (Alpine.js)
+        Guest -> Guest : Pilih varian (ukuran/warna) -> perbarui tampilan harga & stok varian secara dinamis
+    end
+end
+@enduml

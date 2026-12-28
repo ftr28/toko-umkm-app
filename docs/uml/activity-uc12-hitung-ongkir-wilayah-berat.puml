@@ -1,0 +1,34 @@
+@startuml UC12_Hitung_Ongkir_Wilayah_Berat
+skinparam shadowing false
+title Activity Diagram UC-12: Hitung Ongkir Wilayah & Berat
+
+|Pembeli / CheckoutService|
+start
+:Menentukan kota asal toko, kota tujuan pembeli,\ndaftar item toko, dan kurir/layanan terpilih;
+
+|Sistem (Laravel)|
+:Hitung total berat semua item (SUM(weight_gram * quantity));
+:Konversi berat ke kilogram dengan pembulatan ke atas\n(ceil(total_gram / 1000), minimal 1 kg);
+
+|Database (MySQL)|
+:Cari tarif pada tabel shipping_rates\nberdasarkan origin_city_id, destination_city_id, dan courier_service_id;
+
+if (Tarif rute spesifik tersedia?) then (Ya)
+  |Sistem (Laravel)|
+  :Ambil price_per_kg dari rute spesifik;
+else (Tidak)
+  |Database (MySQL)|
+  :Cari tarif fallback tingkat provinsi atau tarif default kurir;
+  if (Tarif fallback tersedia?) then (Tidak)
+    |Sistem (Laravel)|
+    :Tandai layanan kurir tidak tersedia untuk rute tujuan;
+    stop
+  else (Ya)
+    :Ambil price_per_kg fallback;
+  endif
+endif
+
+:Hitung shipping_cost = berat_kg_bulat * price_per_kg;
+:Kembalikan nilai ongkos kirim dan estimasi hari pengiriman (ETD);
+stop
+@enduml

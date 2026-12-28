@@ -1,0 +1,125 @@
+@startuml TokoKita_Class_Diagram_Report
+left to right direction
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+    HeaderBackgroundColor #F0FDF4
+    ArrowColor #475569
+    FontSize 11
+}
+
+title Class Diagram Pendukung 5: Modul Dashboard & 12 Laporan Bisnis (UC-38..UC-47, UC-54..UC-55)
+
+package "Controllers & Requests" {
+    class SellerReportController <<Controller>> {
+        +dashboard(req: Request): View
+        +salesReport(req: ReportFilterRequest): View
+        +transactionReport(req: ReportFilterRequest): View
+        +topProductsReport(req: ReportFilterRequest): View
+        +inventoryReport(req: Request): View
+        +stockMutationReport(req: ReportFilterRequest): View
+        +customerReport(req: Request): View
+        +voucherReport(req: Request): View
+        +financeReport(req: Request): View
+    }
+    class AdminReportController <<Controller>> {
+        +growthDashboard(req: Request): View
+        +reconciliationReport(req: Request): View
+        +ensureAdminRole(): void
+    }
+    class ReportExportController <<Controller>> {
+        +export(req: Request, reportType: string): Response
+        +authorizeReportAccess(user: User, reportType: string, scopeId: ?int): void
+        +buildExportMetadata(reportType: string, filters: array, user: User): array
+    }
+    class ReportFilterRequest <<FormRequest>> {
+        +rules(): array
+        +validatedForStore(storeId: int): array
+    }
+}
+
+package "Services & Export Engines" {
+    class ReportService <<Service>> {
+        +getSellerDashboardMetrics(storeId: int, period: string): array
+        +getPeriodicSalesReport(storeId: int, filters: array): array
+        +getTransactionDetailReport(storeId: int, filters: array): array
+        +getTopProductsReport(storeId: int, filters: array): array
+        +getInventoryValuationReport(storeId: int, filters: array): array
+        +getStockMutationReport(storeId: int, filters: array): array
+        +getCustomerLoyaltyReport(storeId: int, filters: array): array
+        +getVoucherEffectivenessReport(storeId: int, filters: array): array
+        +getStoreFinanceReport(storeId: int, filters: array): array
+        +getPlatformGrowthReport(filters: array): array
+        +getReconciliationReport(filters: array): array
+        +getFullExportDataset(reportType: string, scopeId: ?int, filters: array): Collection
+        +formatCurrency(amount: decimal): string
+        +buildChartDataset(data: Collection, type: string): array
+        +calculateNetRevenue(rows: Collection): Collection
+        +calculateRevenueContribution(rows: Collection): Collection
+        +classifyStockStatus(products: Collection): Collection
+        +calculateInventoryValuation(products: Collection): decimal
+        +markSlowMovingProducts(products: Collection, salesMap: Collection): Collection
+        +classifyCustomerRetention(rows: Collection): array
+        +calculateVoucherRoi(rows: Collection): Collection
+        +compileStoreLedger(summary: array, inflows: Collection, logs: Collection, withdrawals: Collection): array
+        +getTopPerformingStores(filters: array): Collection
+        +calculateEscrowVariance(commission: decimal, payouts: Collection): array
+    }
+    class PdfService <<Service>> {
+        +renderReportPdf(reportType: string, dataset: Collection, metadata: array): Response
+    }
+    class ExcelExportService <<Service>> {
+        +generateSpreadsheet(reportType: string, dataset: Collection, metadata: array): BinaryFileResponse
+        +formatWorksheetHeaders(columns: array): void
+        +applyCurrencyFormatting(sheet: object): void
+        +appendSummaryTotalRow(sheet: object, totals: array): void
+    }
+    class DomPdfEngine <<External>> {
+        +loadView(view: string, data: array): self
+        +download(filename: string): Response
+    }
+    class MaatwebsiteExcelEngine <<External>> {
+        +download(export: object, filename: string): BinaryFileResponse
+    }
+}
+
+package "Data Models (Read / Aggregation)" {
+    class Store <<Model>>
+    class User <<Model>>
+    class Order <<Model>>
+    class OrderItem <<Model>>
+    class Product <<Model>>
+    class StockMutation <<Model>>
+    class Voucher <<Model>>
+    class Payment <<Model>>
+    class StoreBalanceLog <<Model>>
+    class Withdrawal <<Model>>
+    class Complaint <<Model>>
+    class Review <<Model>>
+}
+
+SellerReportController ..> ReportFilterRequest
+SellerReportController ..> ReportService
+AdminReportController ..> ReportService
+ReportExportController ..> ReportService
+ReportExportController ..> PdfService
+ReportExportController ..> ExcelExportService
+
+PdfService ..> DomPdfEngine
+ExcelExportService ..> MaatwebsiteExcelEngine
+
+ReportService ..> Store
+ReportService ..> User
+ReportService ..> Order
+ReportService ..> OrderItem
+ReportService ..> Product
+ReportService ..> StockMutation
+ReportService ..> Voucher
+ReportService ..> Payment
+ReportService ..> StoreBalanceLog
+ReportService ..> Withdrawal
+ReportService ..> Complaint
+ReportService ..> Review
+@enduml

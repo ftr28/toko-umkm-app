@@ -1,0 +1,28 @@
+@startuml UC15_Pilih_Lakukan_Pembayaran
+skinparam shadowing false
+title Activity Diagram UC-15: Pilih & Lakukan Pembayaran
+
+|Pembeli|
+start
+:Membuka halaman Pembayaran untuk pesanan berstatus 'pending_payment';
+
+|Database (MySQL)|
+:Ambil detail tagihan (orders / payment_group) & batas waktu bayar;
+
+|Sistem (Laravel)|
+if (Pesanan sudah melewati batas waktu bayar?) then (Ya)
+  |Pembeli|
+  :Tampilkan pesan "Batas waktu pembayaran telah berakhir";
+  stop
+else (Tidak)
+  |Pembeli|
+  :Melihat rincian tagihan dan memilih metode pembayaran;
+  if (Metode pembayaran yang dipilih?) then (Payment Gateway Midtrans)
+    :Jalankan UC-16 (Bayar via Payment Gateway);
+  else (Transfer Bank Manual)
+    :Tampilkan nomor rekening tujuan & nominal transfer tepat;
+    :Jalankan UC-17 (Unggah Bukti Transfer Manual);
+  endif
+  stop
+endif
+@enduml

@@ -1,0 +1,41 @@
+@startuml UC26_Kelola_Etalase_Toko
+skinparam shadowing false
+title Activity Diagram UC-26: Kelola Etalase Toko
+
+|Pemilik Toko|
+start
+:Membuka menu "Etalase Toko" di Dashboard Seller;
+
+|Database (MySQL)|
+:Ambil daftar store_categories milik store_id saat ini;
+
+|Pemilik Toko|
+if (Operasi yang dipilih?) then (Tambah / Ubah Etalase)
+  :Mengisi nama etalase (mis. "Promo Lebaran", "Kue Kering") dan urutan;
+  :Menekan "Simpan Etalase";
+  |Sistem (Laravel)|
+  :Validasi nama wajib & generate slug unik dalam lingkup store_id;
+  if (Validasi lolos?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan error validasi;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Simpan / update record di tabel store_categories;
+    |Pemilik Toko|
+    :Tampilkan daftar etalase terbaru;
+    stop
+  endif
+else (Hapus Etalase)
+  |Pemilik Toko|
+  :Menekan "Hapus" pada salah satu etalase;
+  |Sistem (Laravel)|
+  :Verifikasi Policy kepemilikan store_id;
+  |Database (MySQL)|
+  :Set products.store_category_id = NULL pada produk yang memakai etalase ini;
+  :Hapus baris dari tabel store_categories;
+  |Pemilik Toko|
+  :Tampilkan notifikasi "Etalase berhasil dihapus";
+  stop
+endif
+@enduml

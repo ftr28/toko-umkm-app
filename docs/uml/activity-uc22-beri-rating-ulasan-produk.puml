@@ -1,0 +1,42 @@
+@startuml UC22_Beri_Rating_Ulasan_Produk
+skinparam shadowing false
+title Activity Diagram UC-22: Beri Rating & Ulasan Produk
+
+|Pembeli|
+start
+:Membuka detail pesanan berstatus 'completed';
+:Memilih item produk yang belum diulas dan menekan "Beri Ulasan";
+:Memilih rating bintang (1-5), menulis ulasan, dan opsional unggah foto;
+:Menekan "Kirim Ulasan";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan order & status == 'completed';
+|Database (MySQL)|
+:Cek tabel reviews apakah order_item_id ini sudah pernah diulas;
+if (Sudah pernah diulas?) then (Ya)
+  |Pembeli|
+  :Tampilkan pesan "Anda sudah mengulas produk pada pesanan ini";
+  stop
+else (Tidak)
+  |Sistem (Laravel)|
+  :Validasi rating (integer 1..5), teks ulasan, dan foto (MIME & maks 2 MB);
+  if (Input valid?) then (Tidak)
+    |Pembeli|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    :Simpan foto ulasan jika ada ke storage/reviews;
+    |Database (MySQL)|
+    :Mulai DB::transaction();
+    :Insert baris baru ke tabel reviews;
+    :Hitung ulang AVG(rating) pada tabel reviews untuk product_id terkait;
+    :Update products.rating_avg;
+    :Commit DB::transaction();
+    |Sistem (Laravel)|
+    :Kirim notifikasi ulasan baru ke Pemilik Toko;
+    |Pembeli|
+    :Tampilkan ulasan pada halaman detail produk;
+    stop
+  endif
+endif
+@enduml

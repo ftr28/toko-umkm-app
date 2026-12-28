@@ -1,0 +1,52 @@
+@startuml UC16_Bayar_Payment_Gateway
+skinparam shadowing false
+title Activity Diagram UC-16: Bayar via Payment Gateway (Midtrans Sandbox)
+
+|Pembeli|
+start
+:Memilih metode "Pembayaran Otomatis (VA / QRIS / E-Wallet)";
+:Menekan "Bayar Sekarang";
+
+|Sistem (Laravel)|
+:Buat atau ambil record payment dengan status 'pending';
+:Kirim request transaksi ke API Midtrans Snap\n(order_id, gross_amount, detail item, customer);
+
+|Payment Gateway (Midtrans)|
+:Validasi kredensial server key & buat Snap Token;
+:Kembalikan Snap Token / Redirect URL;
+
+|Pembeli|
+:Popup Snap Midtrans terbuka;
+:Memilih kanal (VA / QRIS / E-Wallet) dan menyelesaikan pembayaran;
+
+|Payment Gateway (Midtrans)|
+:Proses pembayaran dan kirim HTTP POST Webhook Notification\nke endpoint /webhooks/midtrans;
+
+|Sistem (Laravel)|
+:Verifikasi SHA-512 Signature Key dari payload webhook;
+if (Signature valid?) then (Tidak)
+  :Catat log peringatan keamanan & balas HTTP 403;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Cari record payments berdasarkan gateway_reference / order_id;
+  |Sistem (Laravel)|
+  if (Status transaksi dari Midtrans?) then (settlement / capture)
+    |Database (MySQL)|
+    :Jalankan DB Transaction:\nUpdate payment status='paid', paid_at=now(), payload_json;
+    :Update seluruh orders terkait menjadi status='paid', paid_at=now();
+    |Sistem (Laravel)|
+    :Kirim notifikasi pesanan dibayar ke Pembeli & Penjual;
+  elseif (expire / cancel / deny) then
+    |Database (MySQL)|
+    :Update payment status='failed'/'expired';
+    :Batalkan order terkait & jalankan UC-58 (Kembalikan Stok);
+  else (pending)
+    |Database (MySQL)|
+    :Pertahankan status='pending' dan simpan payload terakhir;
+  endif
+  |Sistem (Laravel)|
+  :Balas HTTP 200 OK ke Midtrans;
+  stop
+endif
+@enduml

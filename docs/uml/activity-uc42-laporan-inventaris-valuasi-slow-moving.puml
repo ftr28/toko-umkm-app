@@ -1,0 +1,30 @@
+@startuml UC42_Laporan_Inventaris_Valuasi_SlowMoving
+skinparam shadowing false
+title Activity Diagram UC-42: Laporan Inventaris, Valuasi Stok & Slow-Moving [RPT-05]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Inventaris & Valuasi Stok";
+:Memilih filter kategori/etalase, status stok (Semua/Aman/Menipis/Habis),\ndan ambang hari slow-moving (mis. tidak terjual >= 30 hari);
+
+|Database (MySQL)|
+:Query seluruh produk & varian aktif milik store_id;
+:Hitung jumlah terjual dalam N hari terakhir dari order_items\nuntuk menandai produk kategori slow-moving;
+
+|Sistem (Laravel)|
+:Klasifikasikan setiap item:\n- Habis (stock == 0)\n- Menipis (0 < stock <= min_stock)\n- Aman (stock > min_stock);
+:Hitung nilai valuasi aset per item = stock * effective_price;
+:Hitung total keseluruhan nilai valuasi stok toko dan jumlah item per status (Chart);
+
+|Pemilik Toko|
+if (Data produk tersedia?) then (Tidak)
+  :Tampilkan pesan "Toko belum memiliki produk terdaftar";
+  stop
+else (Ya)
+  :Melihat grafik komposisi status stok, total nilai aset stok,\ntabel inventaris lengkap, dan tab khusus produk Slow-Moving;
+  if (Ingin ekspor laporan?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

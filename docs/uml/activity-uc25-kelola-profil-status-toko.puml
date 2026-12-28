@@ -1,0 +1,45 @@
+@startuml UC25_Kelola_Profil_Status_Toko
+skinparam shadowing false
+title Activity Diagram UC-25: Kelola Profil & Status Buka/Tutup Toko
+
+|Pemilik Toko|
+start
+:Membuka halaman "Pengaturan Toko";
+
+|Database (MySQL)|
+:Ambil data toko aktif milik auth.id dari tabel stores;
+
+|Pemilik Toko|
+if (Jenis pengaturan?) then (Ubah Profil Toko)
+  :Mengedit nama, deskripsi, jam operasional, kontak,\nalamat asal, rekening bank, logo, atau banner toko;
+  :Menekan "Simpan Perubahan";
+  |Sistem (Laravel)|
+  :Validasi input form & file gambar (logo/banner);
+  if (Validasi lolos?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    :Simpan file logo/banner baru & hapus file lama jika diganti;
+    |Database (MySQL)|
+    :Update record toko pada tabel stores;
+    |Pemilik Toko|
+    :Tampilkan notifikasi "Profil toko berhasil diperbarui";
+    stop
+  endif
+else (Toggle Status Buka / Tutup Sementara)
+  |Pemilik Toko|
+  :Mengubah toggle status operasional (Buka / Tutup Sementara);
+  |Sistem (Laravel)|
+  :Pastikan status toko di platform adalah 'active';
+  |Database (MySQL)|
+  :Update kolom stores.is_open = true / false;
+  |Pemilik Toko|
+  if (is_open == false?) then (Tutup)
+    :Tampilkan banner "Toko Tutup Sementara"\n(produk tidak dapat di-checkout sementara);
+  else (Buka)
+    :Tampilkan status "Toko Sedang Buka";
+  endif
+  stop
+endif
+@enduml

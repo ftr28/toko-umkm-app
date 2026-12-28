@@ -1,0 +1,69 @@
+@startuml Sequence_UC03_Reset_Kata_Sandi
+skinparam shadowing false
+title Sequence Diagram UC-03: Reset Kata Sandi
+
+actor "Pengguna" as User
+participant "AuthController" as Controller
+participant "AuthService" as Service
+participant "User" as UserModel
+participant "PasswordResetToken" as TokenModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+User -> Controller : GET /forgot-password
+Controller --> User : Tampilkan form "Lupa Kata Sandi"
+
+User -> Controller : POST /forgot-password (email)
+Controller -> Controller : Validasi format email
+Controller -> Service : sendResetLink(email)
+Service -> UserModel : where('email', email)->first()
+UserModel -> DB : SELECT * FROM users WHERE email = ? LIMIT 1
+DB --> UserModel : user / null
+UserModel --> Service : User / null
+
+alt Email tidak terdaftar
+    Service --> Controller : genericStatus
+    Controller --> User : Tampilkan notifikasi generik (cegah enumerasi)
+else Email terdaftar
+    Service -> Service : generateToken()
+    Service -> TokenModel : updateOrInsert(email, hashedToken, created_at)
+    TokenModel -> DB : INSERT/UPDATE password_reset_tokens
+    DB --> TokenModel : ok
+    Service -> Notif : sendResetPasswordEmail(user, token)
+    Notif --> Service : sent
+    Service --> Controller : statusSent
+    Controller --> User : Tampilkan instruksi cek email
+
+    User -> Controller : GET /reset-password/{token}
+    Controller -> Service : validateResetToken(token, email)
+    Service -> TokenModel : findToken(email)
+    TokenModel -> DB : SELECT * FROM password_reset_tokens WHERE email = ?
+    DB --> TokenModel : tokenRecord / null
+    TokenModel --> Service : tokenRecord / null
+
+    alt Token tidak valid atau kedaluwarsa (> 60 menit)
+        Service --> Controller : InvalidTokenException
+        Controller --> User : Tampilkan pesan "Token tidak valid atau kedaluwarsa"
+    else Token valid
+        Service --> Controller : true
+        Controller --> User : Tampilkan form password baru
+
+        User -> Controller : POST /reset-password (token, email, password, password_confirmation)
+        Controller -> Controller : Validasi kekuatan & kecocokan password
+
+        alt Password tidak valid
+            Controller --> User : Tampilkan error validasi password
+        else Password valid
+            Controller -> Service : resetPassword(email, token, newPassword)
+            Service -> UserModel : updatePassword(email, newPassword)
+            UserModel -> DB : UPDATE users SET password = ? WHERE email = ?
+            DB --> UserModel : updated
+            Service -> TokenModel : where('email', email)->delete()
+            TokenModel -> DB : DELETE FROM password_reset_tokens WHERE email = ?
+            DB --> TokenModel : deleted
+            Service --> Controller : success
+            Controller --> User : Tampilkan pesan sukses & redirect ke /login
+        end
+    end
+end
+@enduml

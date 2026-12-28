@@ -1,0 +1,32 @@
+@startuml Sequence_UC30_Notifikasi_Stok_Menipis
+skinparam shadowing false
+title Sequence Diagram UC-30: Notifikasi Stok Menipis (Low-Stock Alert)
+
+participant "StockService" as StockService
+participant "Notification" as NotifModel
+participant "NotificationService" as NotifService
+database "Database\n(MySQL)" as DB
+
+StockService -> StockService : evaluateLowStock(product, variantId, stockAfter)
+
+alt stockAfter > product.min_stock
+    StockService --> StockService : tidak perlu alert (selesai)
+else stockAfter <= product.min_stock
+    alt stockAfter == 0
+        StockService -> StockService : level = "STOK HABIS (Kritis)"
+    else stockAfter > 0
+        StockService -> StockService : level = "STOK MENIPIS"
+    end
+
+    StockService -> NotifModel : existsUnreadAlertToday(product.store.user_id, product.id, variantId)
+    NotifModel -> DB : SELECT EXISTS(SELECT 1 FROM notifications WHERE ... AND DATE(created_at) = CURDATE())
+    DB --> NotifModel : alreadySentToday
+
+    opt Belum ada notifikasi aktif hari ini
+        StockService -> NotifService : sendLowStockAlert(seller, product, variantId, stockAfter, level)
+        NotifService -> NotifModel : create(type='low_stock', data={product_id, stock_after, level})
+        NotifModel -> DB : INSERT INTO notifications (...)
+        NotifService --> StockService : alertSent (email & badge dashboard)
+    end
+end
+@enduml

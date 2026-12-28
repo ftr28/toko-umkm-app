@@ -1,0 +1,37 @@
+@startuml UC32_Konfirmasi_Kemas_Pesanan
+skinparam shadowing false
+title Activity Diagram UC-32: Konfirmasi & Kemas Pesanan
+
+|Pemilik Toko|
+start
+:Membuka menu "Pesanan Masuk" dan memilih pesanan berstatus 'paid';
+:Memeriksa daftar item pesanan, alamat tujuan, kurir, dan catatan pembeli;
+
+if (Keputusan penjual terhadap pesanan?) then (Terima & Proses Pesanan)
+  :Menekan tombol "Proses Pesanan";
+  |Sistem (Laravel)|
+  :Verifikasi Policy (order.store_id == user.store.id) dan status == 'paid';
+  |Database (MySQL)|
+  :Update status order menjadi 'processing';
+  |Sistem (Laravel)|
+  :Kirim notifikasi ke Pembeli bahwa pesanan sedang dikemas;
+  |Pemilik Toko|
+  :Dapat mencetak Label Pengiriman (UC-33) sebelum mengirim paket;
+  stop
+else (Tolak Pesanan / Kendala Stok)
+  |Pemilik Toko|
+  :Menekan "Tolak Pesanan" dan mengisi alasan penolakan;
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Update status order menjadi 'cancelled', cancelled_at = now();
+  :Update status payment terkait menjadi 'refunded' / catat pengembalian dana;
+  |Sistem (Laravel)|
+  :Jalankan UC-58 (Kembalikan Stok Otomatis ke inventaris & stock_mutations);
+  |Database (MySQL)|
+  :Commit DB::transaction();
+  |Sistem (Laravel)|
+  :Kirim notifikasi pembatalan & info refund ke Pembeli;
+  stop
+endif
+@enduml

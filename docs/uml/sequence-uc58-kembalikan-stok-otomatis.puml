@@ -1,0 +1,43 @@
+@startuml Sequence_UC58_Kembalikan_Stok_Otomatis
+skinparam shadowing false
+title Sequence Diagram UC-58: Kembalikan Stok Otomatis
+
+participant "Caller Service" as Caller
+participant "StockService" as Service
+participant "OrderItem" as OrderItemModel
+participant "ProductVariant" as VariantModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Caller -> Service : restoreStockForOrder(order)
+Service -> OrderItemModel : where('order_id', order.id)->get()
+OrderItemModel -> DB : SELECT * FROM order_items WHERE order_id = ?
+DB --> OrderItemModel : orderItems
+OrderItemModel --> Service : collection
+
+loop Untuk setiap item dalam orderItems
+    alt item.variant_id != null
+        Service -> VariantModel : where('id', item.variant_id)->lockForUpdate()->first()
+        VariantModel -> DB : SELECT * FROM product_variants WHERE id = ? FOR UPDATE
+        DB --> VariantModel : variant (stock_before)
+    else item.variant_id == null
+        Service -> ProductModel : where('id', item.product_id)->lockForUpdate()->first()
+        ProductModel -> DB : SELECT * FROM products WHERE id = ? FOR UPDATE
+        DB --> ProductModel : product (stock_before)
+    end
+
+    Service -> Service : stock_after = stock_before + item.quantity
+
+    alt item.variant_id != null
+        Service -> VariantModel : update(['stock' => stock_after])
+        VariantModel -> DB : UPDATE product_variants SET stock = ? WHERE id = ?
+    else item.variant_id == null
+        Service -> ProductModel : update(['stock' => stock_after])
+        ProductModel -> DB : UPDATE products SET stock = ? WHERE id = ?
+    end
+
+    Service -> Service : recordMutation('in', item.quantity, stock_before, stock_after, 'order_cancel', order.id, 'Pengembalian stok #' + order.order_number) [UC-29]
+end
+
+Service --> Caller : return true
+@enduml

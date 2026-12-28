@@ -1,0 +1,45 @@
+@startuml Sequence_UC14_Kunci_Kurangi_Stok_Atomik
+skinparam shadowing false
+title Sequence Diagram UC-14: Kunci & Kurangi Stok Atomik
+
+participant "CheckoutService" as Caller
+participant "StockService" as Service
+participant "ProductVariant" as VariantModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Caller -> Service : lockAndDeductStock(orderItems, orderReference)
+
+loop Untuk setiap item pada orderItems
+    alt Produk memiliki varian (variant_id != null)
+        Service -> VariantModel : where('id', variantId)->lockForUpdate()->first()
+        VariantModel -> DB : SELECT * FROM product_variants WHERE id = ? FOR UPDATE
+        DB --> VariantModel : variant (stock_before)
+        VariantModel --> Service : variant
+    else Produk tunggal (variant_id == null)
+        Service -> ProductModel : where('id', productId)->lockForUpdate()->first()
+        ProductModel -> DB : SELECT * FROM products WHERE id = ? FOR UPDATE
+        DB --> ProductModel : product (stock_before)
+        ProductModel --> Service : product
+    end
+
+    alt stock_before < qty
+        Service --> Caller : throw InsufficientStockException (picu DB::rollBack)
+    else stock_before >= qty
+        Service -> Service : stock_after = stock_before - qty
+        alt Produk memiliki varian
+            Service -> VariantModel : update(['stock' => stock_after])
+            VariantModel -> DB : UPDATE product_variants SET stock = ? WHERE id = ?
+            DB --> VariantModel : updated
+        else Produk tunggal
+            Service -> ProductModel : update(['stock' => stock_after])
+            ProductModel -> DB : UPDATE products SET stock = ? WHERE id = ?
+            DB --> ProductModel : updated
+        end
+
+        Service -> Service : recordMutation('out', qty, stock_before, stock_after, orderRef) [UC-29]
+    end
+end
+
+Service --> Caller : return success
+@enduml

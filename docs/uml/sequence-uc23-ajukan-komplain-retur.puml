@@ -1,0 +1,51 @@
+@startuml Sequence_UC23_Ajukan_Komplain_Retur
+skinparam shadowing false
+title Sequence Diagram UC-23: Ajukan Komplain / Retur
+
+actor "Pembeli" as Buyer
+participant "ComplaintController" as Controller
+participant "ComplaintRequest" as Request
+participant "OrderPolicy" as Policy
+participant "Order" as OrderModel
+participant "Complaint" as ComplaintModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /buyer/orders/{orderNumber}/complaints (reason, description, evidence_file)
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : complain(authUser, order)
+Policy --> Controller : authorized
+
+alt Status pesanan != 'shipped'
+    Controller --> Buyer : Tampilkan pesan "Komplain hanya dapat diajukan saat pesanan berstatus Dikirim"
+else Status pesanan == 'shipped'
+    Controller -> Request : rules() / validate reason, description & evidence_file
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Buyer : Tampilkan error validasi form
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> Controller : Simpan file bukti komplain ke storage/complaints
+
+        Controller -> DB : DB::beginTransaction()
+        Controller -> ComplaintModel : create(order_id, buyer_id, reason, description, evidence_path, status='open')
+        ComplaintModel -> DB : INSERT INTO complaints (...)
+        DB --> ComplaintModel : complaint
+
+        Controller -> OrderModel : update(['status' => 'disputed'])
+        OrderModel -> DB : UPDATE orders SET status = 'disputed' WHERE id = ?
+        Controller -> DB : DB::commit()
+
+        par Kirim notifikasi paralel
+            Controller -> Notif : notifyComplaintOpened(complaint, 'seller') [UC-36]
+        else
+            Controller -> Notif : notifyComplaintOpened(complaint, 'admin') [UC-52]
+        end
+
+        Controller --> Buyer : Tampilkan detail tiket komplain & status "Dalam Sengketa (Disputed)"
+    end
+end
+@enduml

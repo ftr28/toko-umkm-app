@@ -1,0 +1,68 @@
+@startuml Sequence_UC05_Kelola_Alamat_Pengiriman
+skinparam shadowing false
+title Sequence Diagram UC-05: Kelola Alamat Pengiriman
+
+actor "Pembeli" as Buyer
+participant "AddressController" as Controller
+participant "AddressRequest" as Request
+participant "AddressPolicy" as Policy
+participant "UserAddress" as AddressModel
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /buyer/addresses
+Controller -> AddressModel : where('user_id', authId)->get()
+AddressModel -> DB : SELECT * FROM user_addresses WHERE user_id = ?
+DB --> AddressModel : collection
+AddressModel --> Controller : addresses
+Controller --> Buyer : Tampilkan daftar alamat tersimpan
+
+alt Tambah / Ubah Alamat
+    Buyer -> Controller : POST/PUT /buyer/addresses (data alamat, is_default)
+    opt Mode Ubah Alamat
+        Controller -> Policy : update(authUser, address)
+        Policy --> Controller : authorized
+    end
+    Controller -> Request : rules() / validate input alamat
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Buyer : Tampilkan error validasi form
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> DB : DB::transaction()
+        opt Ditandai sebagai alamat utama (is_default == true)
+            Controller -> AddressModel : where('user_id', authId)->update(['is_default' => false])
+            AddressModel -> DB : UPDATE user_addresses SET is_default = 0 WHERE user_id = ?
+            DB --> AddressModel : ok
+        end
+        Controller -> AddressModel : updateOrCreate(addressData)
+        AddressModel -> DB : INSERT/UPDATE user_addresses
+        DB --> AddressModel : savedAddress
+        Controller -> DB : commit()
+        Controller --> Buyer : Tampilkan notifikasi alamat tersimpan
+    end
+else Set Alamat Utama
+    Buyer -> Controller : PATCH /buyer/addresses/{id}/default
+    Controller -> Policy : update(authUser, address)
+    Policy --> Controller : authorized
+    Controller -> DB : DB::transaction()
+    Controller -> AddressModel : where('user_id', authId)->update(['is_default' => false])
+    AddressModel -> DB : UPDATE user_addresses SET is_default = 0 WHERE user_id = ?
+    Controller -> AddressModel : update(['is_default' => true])
+    AddressModel -> DB : UPDATE user_addresses SET is_default = 1 WHERE id = ?
+    Controller -> DB : commit()
+    Controller --> Buyer : Tampilkan daftar alamat utama terbaru
+else Hapus Alamat
+    Buyer -> Controller : DELETE /buyer/addresses/{id}
+    Controller -> Policy : delete(authUser, address)
+    Policy --> Controller : authorized
+    Controller -> AddressModel : delete()
+    AddressModel -> DB : DELETE FROM user_addresses WHERE id = ?
+    DB --> AddressModel : deleted
+    opt Alamat yang dihapus adalah alamat utama
+        Controller -> AddressModel : promoteLatestAddressAsDefault(authId)
+        AddressModel -> DB : UPDATE user_addresses SET is_default = 1 WHERE user_id = ? LIMIT 1
+    end
+    Controller --> Buyer : Tampilkan notifikasi alamat berhasil dihapus
+end
+@enduml

@@ -1,0 +1,51 @@
+@startuml Sequence_UC51_Moderasi_Pengguna_Toko_Produk
+skinparam shadowing false
+title Sequence Diagram UC-51: Moderasi Pengguna, Toko & Produk
+
+actor "Admin Platform" as Admin
+participant "AdminModerationController" as Controller
+participant "User" as UserModel
+participant "Store" as StoreModel
+participant "Product" as ProductModel
+participant "AuditLog" as AuditModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/moderation?target=user|store|product&q=...
+Controller -> DB : Query entitas berdasarkan target pencarian atau laporan
+DB --> Controller : entities
+Controller --> Admin : Tampilkan daftar entitas untuk dimoderasi
+
+alt Suspend / Nonaktifkan Entitas
+    Admin -> Controller : POST /admin/moderation/{target}/{id}/suspend (reason)
+    Controller -> Controller : pastikan target bukan akun Admin yang sedang login
+    Controller -> DB : DB::beginTransaction()
+
+    alt Target == 'user'
+        Controller -> UserModel : update(['is_active' => false])
+        Controller -> UserModel : revokeActiveSessions(id)
+        UserModel -> DB : UPDATE users SET is_active = 0 WHERE id = ?; DELETE FROM sessions WHERE user_id = ?
+    else Target == 'store'
+        Controller -> StoreModel : update(['status' => 'suspended', 'is_open' => false])
+        StoreModel -> DB : UPDATE stores SET status = 'suspended', is_open = 0 WHERE id = ?
+    else Target == 'product'
+        Controller -> ProductModel : update(['is_active' => false])
+        ProductModel -> DB : UPDATE products SET is_active = 0 WHERE id = ?
+    end
+
+    Controller -> AuditModel : create(admin_id, action='suspend', target_type, target_id, reason)
+    AuditModel -> DB : INSERT INTO audit_logs (...)
+    Controller -> DB : DB::commit()
+    Controller -> Notif : notifyEntityModeration(target, 'suspend', reason)
+    Controller --> Admin : Tampilkan notifikasi "Entitas berhasil ditangguhkan"
+else Aktifkan Kembali / Pulihkan
+    Admin -> Controller : POST /admin/moderation/{target}/{id}/restore
+    Controller -> DB : DB::beginTransaction()
+    Controller -> DB : Kembalikan status aktif pada tabel terkait (users / stores / products)
+    Controller -> AuditModel : create(admin_id, action='restore', target_type, target_id)
+    AuditModel -> DB : INSERT INTO audit_logs (...)
+    Controller -> DB : DB::commit()
+    Controller -> Notif : notifyEntityModeration(target, 'restore', null)
+    Controller --> Admin : Tampilkan notifikasi "Entitas kembali aktif"
+end
+@enduml

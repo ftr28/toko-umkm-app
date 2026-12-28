@@ -1,0 +1,36 @@
+@startuml Sequence_UC18_Cetak_Unduh_Invoice_PDF
+skinparam shadowing false
+title Sequence Diagram UC-18: Cetak / Unduh Invoice Digital (PDF) [RPT-10]
+
+actor "Pembeli" as Buyer
+participant "BuyerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "Order" as OrderModel
+participant "PdfService" as PdfService
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /orders/{orderNumber}/invoice
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+OrderModel --> Controller : Order
+
+Controller -> Policy : viewInvoice(authUser, order)
+
+alt Tidak berhak mengakses
+    Policy --> Controller : AuthorizationException
+    Controller --> Buyer : HTTP 403 Forbidden
+else Berhak mengakses
+    Policy --> Controller : authorized
+    Controller -> OrderModel : load(['items', 'store', 'buyer', 'payment'])
+    OrderModel -> DB : SELECT order_items, stores, users, payments WHERE order_id = ?
+    DB --> OrderModel : relations
+    OrderModel --> Controller : Order lengkap
+
+    Controller -> Controller : resolveInvoiceWatermark(order)
+
+    Controller -> PdfService : renderViewToPdf('pdf.invoice', data, "Invoice-{order_number}.pdf")
+    PdfService --> Controller : PDF Binary Stream
+    Controller --> Buyer : Unduh file Invoice-{order_number}.pdf
+end
+@enduml

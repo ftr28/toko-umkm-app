@@ -1,0 +1,32 @@
+@startuml UC06_Lihat_Beranda_Katalog
+skinparam shadowing false
+title Activity Diagram UC-06: Lihat Beranda & Katalog Produk
+
+|Pengunjung|
+start
+:Mengakses halaman utama (Beranda) atau Katalog TokoKita;
+
+|Sistem (Laravel)|
+:Memeriksa cache kategori global aktif;
+if (Cache kategori tersedia?) then (Tidak)
+  |Database (MySQL)|
+  :Query tabel categories aktif;
+  |Sistem (Laravel)|
+  :Simpan hasil ke cache sementara;
+endif
+
+|Database (MySQL)|
+:Query produk aktif dari toko berstatus "active"\ndan is_open = true (dengan eager loading images & store);
+:Query produk terlaris dan produk promo terbaru;
+
+|Sistem (Laravel)|
+:Susun data pagination katalog & hitung harga efektif\n(harga promo jika tersedia);
+
+|Pengunjung|
+if (Ada produk aktif?) then (Ya)
+  :Menampilkan daftar kategori, banner promo,\ndan grid kartu produk (foto, harga, rating, kota toko);
+else (Tidak)
+  :Menampilkan informasi "Belum ada produk tersedia";
+endif
+stop
+@enduml

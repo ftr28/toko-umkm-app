@@ -1,0 +1,59 @@
+@startuml UC10_Kelola_Keranjang_Multi_Toko
+skinparam shadowing false
+title Activity Diagram UC-10: Kelola Keranjang Multi-Toko
+
+|Pembeli|
+start
+if (Aksi keranjang?) then (Tambah ke Keranjang)
+  :Di halaman produk, pilih varian (jika ada) & jumlah qty;
+  :Menekan "Tambah ke Keranjang";
+  |Sistem (Laravel)|
+  :Validasi input & pastikan pembeli bukan pemilik toko produk tersebut;
+  if (Pembeli == Pemilik toko?) then (Ya)
+    |Pembeli|
+    :Tampilkan pesan "Tidak dapat membeli produk dari toko sendiri";
+    stop
+  endif
+  |Database (MySQL)|
+  :Cek stok produk/varian tersedia dan status toko buka;
+  if (Stok mencukupi & toko buka?) then (Tidak)
+    |Pembeli|
+    :Tampilkan pesan "Stok tidak mencukupi atau toko sedang tutup";
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Ambil atau buat record carts milik buyer_id;
+    :Tambah atau akumulasi qty pada cart_items\n(validasi total qty <= stok tersedia);
+    |Pembeli|
+    :Tampilkan notifikasi "Produk ditambahkan ke keranjang";
+    stop
+  endif
+else (Lihat / Ubah / Hapus Keranjang)
+  |Pembeli|
+  :Membuka halaman Keranjang Belanja;
+  |Database (MySQL)|
+  :Ambil seluruh cart_items beserta relasi product, variant, dan store;
+  |Sistem (Laravel)|
+  :Kelompokkan item berdasarkan store_id (Multi-Toko);
+  :Tandai item jika stok berubah atau toko tutup sementara;
+  |Pembeli|
+  :Melihat daftar belanja terkelompok per toko;
+  if (Ubah qty atau hapus item?) then (Ubah Qty)
+    :Mengubah jumlah (+/-);
+    |Sistem (Laravel)|
+    :Validasi qty >= 1 dan qty <= stok terkini;
+    |Database (MySQL)|
+    :Update qty di cart_items & hitung ulang subtotal per toko;
+    |Pembeli|
+    :Tampilkan subtotal terbaru;
+  elseif (Hapus Item) then
+    |Pembeli|
+    :Menekan ikon hapus pada item;
+    |Database (MySQL)|
+    :Hapus baris dari cart_items;
+    |Pembeli|
+    :Perbarui tampilan keranjang;
+  endif
+  stop
+endif
+@enduml

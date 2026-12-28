@@ -1,0 +1,39 @@
+@startuml Sequence_UC15_Pilih_Lakukan_Pembayaran
+skinparam shadowing false
+title Sequence Diagram UC-15: Pilih & Lakukan Pembayaran
+
+actor "Pembeli" as Buyer
+participant "PaymentController" as Controller
+participant "PaymentService" as Service
+participant "Order" as OrderModel
+participant "Payment" as PaymentModel
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /payments/{paymentGroupCode}
+Controller -> OrderModel : where('payment_group_code', code)->where('buyer_id', authId)->get()
+OrderModel -> DB : SELECT * FROM orders WHERE payment_group_code = ? AND buyer_id = ?
+DB --> OrderModel : orders
+OrderModel --> Controller : orders
+
+Controller -> PaymentModel : where('payment_group_code', code)->first()
+PaymentModel -> DB : SELECT * FROM payments WHERE payment_group_code = ? LIMIT 1
+DB --> PaymentModel : payment
+PaymentModel --> Controller : payment
+
+Controller -> Service : isPaymentExpired(orders)
+
+alt Pesanan melewati batas waktu bayar (> 24 jam)
+    Service --> Controller : true
+    Controller --> Buyer : Tampilkan pesan "Batas waktu pembayaran telah berakhir"
+else Pesanan masih dalam masa berlaku bayar
+    Service --> Controller : false
+    Controller --> Buyer : Tampilkan rincian tagihan dan pilihan metode pembayaran
+
+    alt Pilih Payment Gateway (Midtrans)
+        Buyer -> Controller : Pilih metode Otomatis -> lanjutkan ke UC-16
+    else Pilih Transfer Bank Manual
+        Buyer -> Controller : Pilih metode Transfer Manual
+        Controller --> Buyer : Tampilkan nomor rekening tujuan & nominal transfer tepat -> lanjutkan ke UC-17
+    end
+end
+@enduml

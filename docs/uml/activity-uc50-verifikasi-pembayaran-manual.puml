@@ -1,0 +1,48 @@
+@startuml UC50_Verifikasi_Pembayaran_Manual
+skinparam shadowing false
+title Activity Diagram UC-50: Verifikasi Pembayaran Transfer Manual
+
+|Admin Platform|
+start
+:Membuka menu "Verifikasi Pembayaran Manual";
+
+|Database (MySQL)|
+:Ambil daftar transaksi pembayaran manual berstatus 'pending'\ndengan order berstatus 'awaiting_verification';
+
+|Admin Platform|
+:Memilih transaksi dan membuka preview gambar/PDF bukti transfer;
+:Mencocokkan nominal transfer, tanggal, dan mutasi rekening bank platform;
+
+if (Bukti transfer sah & dana sudah masuk?) then (Sah / Valid)
+  :Menekan tombol "Konfirmasi Pembayaran Lunas";
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Update payments.status = 'paid', paid_at = now();
+  :Update seluruh orders terkait menjadi status = 'paid', paid_at = now();
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  fork
+    :Kirim notifikasi pembayaran terverifikasi ke Pembeli;
+  fork again
+    :Kirim notifikasi pesanan baru siap dikemas ke Pemilik Toko;
+  end fork
+  |Admin Platform|
+  :Tampilkan notifikasi "Pembayaran berhasil dikonfirmasi";
+  stop
+else (Tidak Sah / Ditolak)
+  |Admin Platform|
+  :Menekan "Tolak Bukti Bayar" dan menulis alasan penolakan;
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Update payments.status = 'failed' beserta catatan penolakan;
+  :Kembalikan status orders menjadi 'pending_payment'\n(agar pembeli dapat mengunggah bukti ulang sebelum kedaluwarsa);
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  :Kirim notifikasi penolakan bukti bayar ke Pembeli;
+  |Admin Platform|
+  :Tampilkan status penolakan tersimpan;
+  stop
+endif
+@enduml

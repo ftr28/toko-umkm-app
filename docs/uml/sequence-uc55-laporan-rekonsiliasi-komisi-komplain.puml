@@ -1,0 +1,45 @@
+@startuml Sequence_UC55_Laporan_Rekonsiliasi_Komisi_Komplain
+skinparam shadowing false
+title Sequence Diagram UC-55: Laporan Rekonsiliasi Pembayaran, Komisi & Komplain [RPT-12]
+
+actor "Admin Platform" as Admin
+participant "AdminReportController" as Controller
+participant "ReportService" as Service
+participant "Payment" as PaymentModel
+participant "Order" as OrderModel
+participant "Withdrawal" as WithdrawModel
+participant "Complaint" as ComplaintModel
+database "Database\n(MySQL)" as DB
+
+Admin -> Controller : GET /admin/reports/reconciliation?start_date=...&end_date=...&method=...&status=...
+Controller -> Controller : ensureAdminRole()
+Controller -> Service : getReconciliationReport(filters)
+
+par Query Rekonsiliasi Keuangan & Komplain
+    Service -> PaymentModel : aggregateByMethodAndStatus(filters)
+    PaymentModel -> DB : SELECT method, channel, status, COUNT(*), SUM(amount) FROM payments GROUP BY method, channel, status
+else
+    Service -> OrderModel : getCompletedCommissionTotal(filters)
+    OrderModel -> DB : SELECT SUM(platform_fee), SUM(total_amount) FROM orders WHERE status = 'completed'
+    Service -> WithdrawModel : getPayoutTotalsByStatus(filters)
+    WithdrawModel -> DB : SELECT status, SUM(amount) FROM withdrawals GROUP BY status
+else
+    Service -> ComplaintModel : aggregateTicketStatistics(filters)
+    ComplaintModel -> DB : SELECT status, COUNT(*) FROM complaints GROUP BY status
+end
+
+Service -> Service : calculateEscrowVariance()
+Service -> Service : buildChartDataset()
+
+alt Tidak ada data transaksi pada rentang tanggal
+    Service --> Controller : emptyReport
+    Controller --> Admin : Tampilkan pesan "Tidak ada data transaksi pada rentang tanggal ini"
+else Data ditemukan
+    Service --> Controller : reconciliationReport
+    Controller --> Admin : Tampilkan grafik metode bayar, selisih escrow vs payout, tabel komisi, & statistik komplain
+
+    opt Admin ingin ekspor laporan rekonsiliasi
+        Admin -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

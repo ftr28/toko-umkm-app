@@ -1,0 +1,59 @@
+@startuml UC11_Checkout_Multi_Toko
+skinparam shadowing false
+title Activity Diagram UC-11: Checkout Multi-Toko (Split Order)
+
+|Pembeli|
+start
+:Memilih item pada keranjang dan menekan "Checkout";
+
+|Sistem (Laravel)|
+:Kelompokkan item terpilih berdasarkan masing-masing toko;
+:Pastikan pembeli memiliki minimal 1 alamat pengiriman;
+if (Alamat tersedia?) then (Tidak)
+  |Pembeli|
+  :Diarahkan untuk melengkapi alamat pengiriman terlebih dahulu;
+  stop
+endif
+
+|Pembeli|
+:Memilih alamat tujuan pengiriman;
+:Untuk setiap toko, memilih layanan kurir (UC-12 Hitung Ongkir)\ndan opsional memilih voucher toko (UC-13);
+:Menambahkan catatan pembeli (opsional) dan menekan "Buat Pesanan";
+
+|Sistem (Laravel)|
+:Validasi seluruh kurir terpilih, keaktifan toko, dan voucher;
+:Mulai DB::transaction();
+
+repeat
+  :Ambil grup item untuk Toko ke-i;
+  :Jalankan UC-14 (Kunci & Kurangi Stok Atomik dengan lockForUpdate);
+  if (Stok seluruh item toko ke-i mencukupi?) then (Tidak)
+    :Rollback DB::transaction();
+    |Pembeli|
+    :Tampilkan pesan stok habis/berubah pada produk tertentu;
+    stop
+  else (Ya)
+    |Sistem (Laravel)|
+    :Jalankan UC-12 (Validasi akhir tarif ongkir berdasarkan kota & total berat);
+    if (Ada voucher toko digunakan?) then (Ya)
+      :Jalankan UC-13 (Validasi kuota & hitung potongan diskon);
+    endif
+    :Generate order_number unik (mis. INV/TK/YYYYMMDD/XXXX);
+    |Database (MySQL)|
+    :Simpan record ke tabel orders (status = 'pending_payment',\nsnapshot alamat JSON, subtotal, ongkir, diskon, total);
+    :Simpan snapshot item ke tabel order_items;
+  endif
+repeat while (Masih ada toko lain dalam checkout?) is (Ya) not (Tidak)
+
+|Database (MySQL)|
+:Buat kode payment_group untuk seluruh order hasil split checkout;
+:Hapus item yang sudah di-checkout dari cart_items;
+
+|Sistem (Laravel)|
+:Commit DB::transaction();
+:Kirim notifikasi pesanan dibuat ke Pembeli;
+
+|Pembeli|
+:Diarahkan ke halaman Pembayaran (UC-15);
+stop
+@enduml

@@ -1,0 +1,31 @@
+@startuml Sequence_UC33_Cetak_Label_Pengiriman_PDF
+skinparam shadowing false
+title Sequence Diagram UC-33: Cetak Label Pengiriman (Shipping Slip PDF) [RPT-10]
+
+actor "Pemilik Toko" as Seller
+participant "SellerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "Order" as OrderModel
+participant "PdfService" as PdfService
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/orders/{orderNumber}/shipping-label
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+Controller -> Policy : printLabel(authUser, order)
+
+alt Tidak berhak mencetak label
+    Policy --> Controller : AuthorizationException
+    Controller --> Seller : HTTP 403 Forbidden
+else Berhak mencetak label (order.store_id == user.store.id)
+    Policy --> Controller : authorized
+    Controller -> OrderModel : load(['items', 'store'])
+    OrderModel -> DB : SELECT order_items, stores WHERE order_id = ?
+    DB --> OrderModel : relations
+    Controller -> Controller : buildShippingSlipData(order)
+    Controller -> PdfService : renderViewToPdf('pdf.shipping-label', data, "Label-{order_number}.pdf")
+    PdfService --> Controller : PDF Stream (A6/Thermal/A4)
+    Controller --> Seller : Tampilkan preview PDF siap cetak untuk ditempel pada paket
+end
+@enduml

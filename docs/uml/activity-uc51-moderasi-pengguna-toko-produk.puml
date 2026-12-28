@@ -1,0 +1,44 @@
+@startuml UC51_Moderasi_Pengguna_Toko_Produk
+skinparam shadowing false
+title Activity Diagram UC-51: Moderasi Pengguna, Toko & Produk
+
+|Admin Platform|
+start
+:Membuka menu "Moderasi Platform";
+:Memilih target moderasi (Pengguna / Toko UMKM / Produk);
+
+|Database (MySQL)|
+:Ambil daftar data berdasarkan pencarian atau laporan pelanggaran;
+
+|Admin Platform|
+:Memeriksa detail entitas terkait;
+if (Tindakan moderasi yang dipilih?) then (Suspend / Nonaktifkan)
+  :Memasukkan alasan penangguhan dan menekan "Nonaktifkan / Suspend";
+  |Sistem (Laravel)|
+  :Validasi target bukan akun Admin aktif saat ini;
+  |Database (MySQL)|
+  if (Target == Pengguna?) then (Ya)
+    :Set users.is_active = false & cabut sesi login aktif;
+  elseif (Target == Toko?) then (Ya)
+    :Set stores.status = 'suspended' dan is_open = false;
+  else (Produk)
+    :Set products.is_active = false;
+  endif
+  :Catat aksi moderasi ke tabel audit_logs;
+  |Sistem (Laravel)|
+  :Kirim notifikasi pemberitahuan penangguhan ke pemilik entitas;
+  |Admin Platform|
+  :Tampilkan notifikasi "Entitas berhasil ditangguhkan";
+  stop
+else (Aktifkan Kembali / Pulihkan)
+  |Admin Platform|
+  :Menekan "Aktifkan Kembali";
+  |Database (MySQL)|
+  :Kembalikan status aktif pada tabel terkait & catat di audit_logs;
+  |Sistem (Laravel)|
+  :Kirim notifikasi pemulihan ke pengguna/toko;
+  |Admin Platform|
+  :Tampilkan notifikasi "Entitas kembali aktif";
+  stop
+endif
+@enduml

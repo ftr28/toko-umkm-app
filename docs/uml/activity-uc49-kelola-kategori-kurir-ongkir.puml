@@ -1,0 +1,44 @@
+@startuml UC49_Kelola_Kategori_Kurir_Ongkir
+skinparam shadowing false
+title Activity Diagram UC-49: Kelola Kategori Global, Kurir & Tarif Ongkir
+
+|Admin Platform|
+start
+:Membuka menu "Master Data Platform";
+if (Data master yang dikelola?) then (Kategori Produk Global)
+  :Melihat daftar categories (CRUD);
+  :Mengisi/mengubah nama kategori, ikon, dan status aktif;
+  |Sistem (Laravel)|
+  :Validasi input & generate slug unik;
+  if (Operasi hapus pada kategori yang masih memiliki produk?) then (Ya)
+    |Admin Platform|
+    :Tolak penghapusan & minta pindahkan produk terlebih dahulu;
+    stop
+  else (Tidak)
+    |Database (MySQL)|
+    :Simpan / update / hapus baris pada tabel categories;
+    |Sistem (Laravel)|
+    :Hapus cache daftar kategori global;
+    |Admin Platform|
+    :Tampilkan daftar kategori terbaru;
+    stop
+  endif
+else (Kurir & Matriks Tarif Ongkir)
+  |Admin Platform|
+  :Memilih tab "Ekspedisi & Tarif Ongkir Wilayah";
+  :Mengelola data kurir & layanan (JNE/POS/J&T REG/YES) serta\nmatriks tarif (kota asal, kota tujuan, price_per_kg, estimasi hari);
+  |Sistem (Laravel)|
+  :Validasi harga per kg >= 0 dan pasangan rute tidak duplikat;
+  if (Validasi lolos?) then (Tidak)
+    |Admin Platform|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Simpan / update record pada tabel couriers, courier_services, & shipping_rates;
+    |Admin Platform|
+    :Tampilkan notifikasi "Master kurir & tarif ongkir diperbarui";
+    stop
+  endif
+endif
+@enduml

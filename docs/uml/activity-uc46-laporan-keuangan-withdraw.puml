@@ -1,0 +1,33 @@
+@startuml UC46_Laporan_Keuangan_Withdraw
+skinparam shadowing false
+title Activity Diagram UC-46: Laporan Keuangan, Arus Saldo & Pencairan Dana [RPT-09]
+
+|Pemilik Toko|
+start
+:Membuka menu "Laporan -> Keuangan & Pencairan Dana";
+:Memilih rentang tanggal, jenis arus (Semua / Dana Masuk / Withdraw),\ndan status pencairan dana;
+
+|Database (MySQL)|
+fork
+  :Ambil saldo tersedia saat ini (stores.balance)\ndan hitung total dana masih tertahan (escrow on-hold);
+fork again
+  :Query arus dana masuk dari orders berstatus 'completed'\nserta catatan mutasi saldo pada tabel store_balance_logs;
+fork again
+  :Query riwayat pengajuan dari tabel withdrawals\n(nominal, rekening tujuan, status pending/approved/rejected, tanggal proses);
+end fork
+
+|Sistem (Laravel)|
+:Gabungkan & susun ringkasan buku besar keuangan toko sesuai filter;
+
+|Pemilik Toko|
+if (Terdapat riwayat transaksi keuangan?) then (Tidak)
+  :Tampilkan ringkasan saldo 0 dan pesan "Belum ada arus kas pada periode ini";
+  stop
+else (Ya)
+  :Melihat kartu ringkasan saldo, rincian dana masuk per order,\npotongan biaya platform, dan tabel riwayat withdraw;
+  if (Ingin ekspor laporan keuangan?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel" -> Jalankan UC-47;
+  endif
+  stop
+endif
+@enduml

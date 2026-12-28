@@ -1,0 +1,53 @@
+@startuml Sequence_UC56_Auto_Cancel_Pesanan_Kedaluwarsa
+skinparam shadowing false
+title Sequence Diagram UC-56: Auto-Cancel Pesanan Kedaluwarsa (>24 Jam)
+
+actor "Laravel Scheduler" as Scheduler
+participant "CancelExpiredOrdersCommand" as Command
+participant "OrderService" as OrderService
+participant "Order" as OrderModel
+participant "Payment" as PaymentModel
+participant "Voucher" as VoucherModel
+participant "StockService" as StockService
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Scheduler -> Command : jalankan `orders:cancel-expired` [setiap 15 menit]
+Command -> Command : handle(orderService)
+Command -> OrderService : cancelExpiredOrders()
+OrderService -> OrderModel : getExpiredPendingOrders(24)
+OrderModel -> DB : SELECT * FROM orders WHERE status = 'pending_payment' AND created_at <= NOW() - INTERVAL 24 HOUR
+DB --> OrderModel : expiredOrders
+
+alt Tidak ada pesanan kedaluwarsa
+    OrderService -> OrderService : Catat log "0 pesanan kedaluwarsa"
+else Ada pesanan kedaluwarsa
+    loop Untuk setiap order kedaluwarsa
+        OrderService -> DB : DB::beginTransaction()
+        OrderService -> OrderModel : where('id', order.id)->lockForUpdate()->first()
+        OrderModel -> DB : SELECT * FROM orders WHERE id = ? FOR UPDATE
+        DB --> OrderModel : lockedOrder
+
+        alt Status masih 'pending_payment'
+            OrderService -> OrderModel : update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => 'Kedaluwarsa'])
+            OrderModel -> DB : UPDATE orders SET status = 'cancelled', cancelled_at = NOW() WHERE id = ?
+            OrderService -> PaymentModel : where('payment_group_code', lockedOrder.payment_group_code)->update(['status' => 'expired'])
+            PaymentModel -> DB : UPDATE payments SET status = 'expired' WHERE payment_group_code = ?
+
+            opt Order menggunakan voucher
+                OrderService -> VoucherModel : decrementUsedCount(lockedOrder.voucher_id)
+                VoucherModel -> DB : UPDATE vouchers SET used_count = used_count - 1 WHERE id = ? AND used_count > 0
+            end
+
+            OrderService -> StockService : restoreStockForOrder(lockedOrder) [UC-58]
+            StockService -> DB : UPDATE stock & INSERT stock_mutations (type='in')
+            OrderService -> DB : DB::commit()
+            OrderService -> Notif : notifyOrderExpired(lockedOrder)
+        else Status telah berubah (mis. baru saja dibayar)
+            OrderService -> DB : DB::rollBack()
+        end
+    end
+end
+OrderService --> Command : cancelledCount
+Command --> Scheduler : return Command::SUCCESS
+@enduml

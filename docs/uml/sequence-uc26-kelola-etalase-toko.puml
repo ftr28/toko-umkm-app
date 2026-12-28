@@ -1,0 +1,49 @@
+@startuml Sequence_UC26_Kelola_Etalase_Toko
+skinparam shadowing false
+title Sequence Diagram UC-26: Kelola Etalase Toko
+
+actor "Pemilik Toko" as Seller
+participant "SellerCategoryController" as Controller
+participant "StoreCategoryRequest" as Request
+participant "StoreCategoryPolicy" as Policy
+participant "StoreCategory" as StoreCatModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/store-categories
+Controller -> StoreCatModel : where('store_id', storeId)->orderBy('sort_order')->get()
+StoreCatModel -> DB : SELECT * FROM store_categories WHERE store_id = ?
+DB --> StoreCatModel : storeCategories
+Controller --> Seller : Tampilkan daftar etalase toko
+
+alt Tambah / Ubah Etalase
+    Seller -> Controller : POST/PUT /seller/store-categories (name, sort_order)
+    opt Mode Ubah Etalase
+        Controller -> Policy : update(authUser, storeCategory)
+        Policy --> Controller : authorized
+    end
+    Controller -> Request : rules() / validate nama & slug per store_id
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Seller : Tampilkan error validasi
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> StoreCatModel : updateOrCreate(validatedData + unique slug)
+        StoreCatModel -> DB : INSERT/UPDATE store_categories
+        DB --> StoreCatModel : saved
+        Controller --> Seller : Tampilkan daftar etalase terbaru
+    end
+else Hapus Etalase
+    Seller -> Controller : DELETE /seller/store-categories/{id}
+    Controller -> Policy : delete(authUser, storeCategory)
+    Policy --> Controller : authorized
+    Controller -> DB : DB::beginTransaction()
+    Controller -> ProductModel : where('store_category_id', id)->update(['store_category_id' => null])
+    ProductModel -> DB : UPDATE products SET store_category_id = NULL WHERE store_category_id = ?
+    Controller -> StoreCatModel : delete()
+    StoreCatModel -> DB : DELETE FROM store_categories WHERE id = ?
+    Controller -> DB : DB::commit()
+    Controller --> Seller : Tampilkan notifikasi "Etalase berhasil dihapus"
+end
+@enduml

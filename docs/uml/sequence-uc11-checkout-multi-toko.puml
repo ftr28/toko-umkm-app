@@ -1,0 +1,71 @@
+@startuml Sequence_UC11_Checkout_Multi_Toko
+skinparam shadowing false
+title Sequence Diagram UC-11: Checkout Multi-Toko (Split Order)
+
+actor "Pembeli" as Buyer
+participant "CheckoutController" as Controller
+participant "CheckoutService" as CheckoutService
+participant "ShippingService" as ShippingService
+participant "VoucherService" as VoucherService
+participant "StockService" as StockService
+participant "UserAddress" as AddressModel
+participant "Order" as OrderModel
+participant "OrderItem" as OrderItemModel
+participant "CartItem" as CartItemModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /checkout (selected_cart_item_ids)
+Controller -> AddressModel : where('user_id', authId)->get()
+AddressModel -> DB : SELECT * FROM user_addresses WHERE user_id = ?
+DB --> AddressModel : addresses
+
+alt Alamat pengiriman tidak tersedia
+    Controller --> Buyer : Redirect ke /buyer/addresses untuk lengkapi alamat
+else Alamat tersedia
+    Controller -> Controller : groupSelectedItemsByStore(cartItems)
+    Controller --> Buyer : Tampilkan halaman checkout (pilih alamat, kurir per toko, voucher, catatan)
+
+    Buyer -> Controller : POST /checkout (address_id, store_selections[courier, voucher, note])
+    Controller -> Controller : validasi kurir terpilih, keaktifan toko, dan format input
+    Controller -> CheckoutService : processMultiStoreCheckout(buyer, payload)
+    CheckoutService -> DB : DB::beginTransaction()
+
+    loop Untuk setiap Toko ke-i dalam checkout
+        CheckoutService -> StockService : lockAndDeductStock(storeItems) [UC-14]
+        StockService -> DB : SELECT ... FOR UPDATE & UPDATE stock + INSERT stock_mutations
+
+        alt Stok item Toko ke-i tidak mencukupi
+            StockService --> CheckoutService : InsufficientStockException
+            CheckoutService -> DB : DB::rollBack()
+            CheckoutService --> Controller : InsufficientStockException
+            Controller --> Buyer : Tampilkan pesan stok habis/berubah pada produk tertentu
+        else Stok mencukupi
+            StockService --> CheckoutService : success
+            CheckoutService -> ShippingService : calculate(storeCity, buyerCity, items, courierServiceId) [UC-12]
+            ShippingService --> CheckoutService : shippingCost
+
+            opt Ada voucher toko digunakan
+                CheckoutService -> VoucherService : applyAndIncrementQuota(storeId, voucherCode, subtotal) [UC-13]
+                VoucherService --> CheckoutService : discountAmount
+            end
+
+            CheckoutService -> CheckoutService : generateUniqueOrderNumber()
+            CheckoutService -> OrderModel : create(orderData, status='pending_payment', address_snapshot)
+            OrderModel -> DB : INSERT INTO orders
+            DB --> OrderModel : order
+            CheckoutService -> OrderItemModel : insert(itemSnapshots)
+            OrderItemModel -> DB : INSERT INTO order_items
+            DB --> OrderItemModel : ok
+        end
+    end
+
+    CheckoutService -> CheckoutService : assignPaymentGroupCode(createdOrders)
+    CheckoutService -> CartItemModel : whereIn('id', checkedOutItemIds)->delete()
+    CartItemModel -> DB : DELETE FROM cart_items WHERE id IN (...)
+    CheckoutService -> DB : DB::commit()
+    CheckoutService -> Notif : notifyOrderCreated(buyer, createdOrders)
+    CheckoutService --> Controller : paymentGroupCode
+    Controller --> Buyer : Redirect ke halaman Pembayaran (/payments/{paymentGroupCode}) [UC-15]
+end
+@enduml

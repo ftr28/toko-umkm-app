@@ -1,0 +1,42 @@
+@startuml UC23_Ajukan_Komplain_Retur
+skinparam shadowing false
+title Activity Diagram UC-23: Ajukan Komplain / Retur
+
+|Pembeli|
+start
+:Membuka detail pesanan berstatus 'shipped';
+:Menekan tombol "Ajukan Komplain";
+:Memilih alasan komplain (barang rusak, kurang, tidak sesuai),\nmenulis kronologi, dan mengunggah foto/video bukti;
+:Menekan "Kirim Komplain";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan & status pesanan == 'shipped';
+if (Pesanan memenuhi syarat komplain?) then (Tidak)
+  |Pembeli|
+  :Tampilkan pesan "Komplain hanya dapat diajukan saat pesanan berstatus Dikirim";
+  stop
+else (Ya)
+  :Validasi form alasan, deskripsi, dan file bukti (MIME & ukuran);
+  if (Validasi lolos?) then (Tidak)
+    |Pembeli|
+    :Tampilkan error validasi form;
+    stop
+  else (Ya)
+    :Simpan bukti komplain ke storage/complaints;
+    |Database (MySQL)|
+    :Mulai DB::transaction();
+    :Insert tiket ke tabel complaints (status = 'open');
+    :Update status orders menjadi 'disputed'\n(menahan pencairan dana ke saldo penjual);
+    :Commit DB::transaction();
+    |Sistem (Laravel)|
+    fork
+      :Kirim notifikasi tiket komplain ke Penjual (UC-36);
+    fork again
+      :Kirim notifikasi ke Admin Platform untuk pemantauan (UC-52);
+    end fork
+    |Pembeli|
+    :Tampilkan detail tiket komplain & status "Dalam Sengketa (Disputed)";
+    stop
+  endif
+endif
+@enduml

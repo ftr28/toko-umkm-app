@@ -1,0 +1,46 @@
+@startuml Sequence_UC38_Dashboard_Kinerja_Grafik_Seller
+skinparam shadowing false
+title Sequence Diagram UC-38: Dashboard Kinerja & Grafik Toko [RPT-01]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportService" as Service
+participant "Store" as StoreModel
+participant "Order" as OrderModel
+participant "Review" as ReviewModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/dashboard?period=7d|30d|month
+Controller -> StoreModel : verifyActiveStoreForUser(authId)
+StoreModel -> DB : SELECT * FROM stores WHERE user_id = ? AND status = 'active'
+DB --> StoreModel : store
+Controller -> Service : getSellerDashboardMetrics(store.id, period)
+
+par Agregasi Metrik & Grafik Dashboard
+    Service -> OrderModel : getKpiSummary(store.id, period)
+    OrderModel -> DB : SELECT COUNT(*), SUM(total_amount), ... FROM orders\nWHERE store_id = ? AND status IN ('paid','processing','shipped','completed')
+    DB --> OrderModel : kpiSummary
+else
+    Service -> ReviewModel : getStoreAverageRating(store.id)
+    ReviewModel -> DB : SELECT AVG(rating) FROM reviews JOIN products ON ... WHERE store_id = ?
+    DB --> ReviewModel : avgRating
+else
+    Service -> OrderModel : getDailySalesTrend(store.id, period)
+    OrderModel -> DB : SELECT DATE(paid_at) as dt, SUM(total_amount) FROM orders GROUP BY dt
+    DB --> OrderModel : salesTrend
+else
+    Service -> OrderModel : getOrderStatusDistribution(store.id)
+    OrderModel -> DB : SELECT status, COUNT(*) FROM orders WHERE store_id = ? GROUP BY status
+    DB --> OrderModel : statusCounts
+else
+    Service -> ProductModel : getLowStockAndTopProducts(store.id)
+    ProductModel -> DB : SELECT * FROM products WHERE store_id = ? AND stock <= min_stock;\nSELECT * FROM products ORDER BY sold_count DESC LIMIT 5
+    DB --> ProductModel : lowStock & topProducts
+end
+
+Service -> Service : formatCurrency()
+Service -> Service : buildChartDataset()
+Service --> Controller : dashboardMetrics
+Controller --> Seller : Render Dashboard KPI, Line Chart, Donut Chart, & Widget Stok Kritis
+@enduml

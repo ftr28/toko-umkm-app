@@ -1,0 +1,59 @@
+@startuml UC05_Kelola_Alamat_Pengiriman
+skinparam shadowing false
+title Activity Diagram UC-05: Kelola Alamat Pengiriman
+
+|Pembeli|
+start
+:Membuka menu "Daftar Alamat Pengiriman";
+
+|Database (MySQL)|
+:Ambil daftar alamat milik buyer_id dari user_addresses;
+
+|Pembeli|
+:Melihat daftar alamat tersimpan;
+if (Operasi yang dipilih?) then (Tambah / Ubah Alamat)
+  :Mengisi form alamat (label, penerima, no. HP,\nprovinsi, kota, kecamatan, kode pos, detail alamat,\nopsi jadikan alamat utama);
+  :Menekan "Simpan Alamat";
+  |Sistem (Laravel)|
+  :Validasi seluruh field wajib FormRequest\ndan kepemilikan alamat (Policy jika ubah);
+  if (Validasi lolos?) then (Tidak)
+    |Pembeli|
+    :Tampilkan error validasi form;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    if (Ditandai sebagai alamat utama?) then (Ya)
+      :Set is_default = false pada semua alamat lama user_id;
+    endif
+    :Simpan / perbarui baris di tabel user_addresses;
+    |Pembeli|
+    :Tampilkan notifikasi alamat tersimpan;
+    stop
+  endif
+elseif (Set Utama) then
+  |Pembeli|
+  :Menekan "Jadikan Alamat Utama" pada alamat terpilih;
+  |Sistem (Laravel)|
+  :Verifikasi Policy kepemilikan user_id;
+  |Database (MySQL)|
+  :Jalankan DB Transaction:\nReset is_default=false lalu set true pada alamat terpilih;
+  |Pembeli|
+  :Tampilkan pembaruan daftar alamat utama;
+  stop
+else (Hapus Alamat)
+  |Pembeli|
+  :Menekan "Hapus" dan konfirmasi penghapusan;
+  |Sistem (Laravel)|
+  :Verifikasi Policy kepemilikan;
+  if (Alamat merupakan satu-satunya atau sedang utama?) then (Ya)
+    |Database (MySQL)|
+    :Hapus record alamat dan jika perlu promosikan alamat lain sebagai utama;
+  else (Tidak)
+    |Database (MySQL)|
+    :Hapus record dari user_addresses;
+  endif
+  |Pembeli|
+  :Tampilkan notifikasi alamat berhasil dihapus;
+  stop
+endif
+@enduml

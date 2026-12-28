@@ -1,0 +1,36 @@
+# Laravel 10 Dependencies & Build Outputs
+/node_modules
+/vendor
+/public/build
+/public/hot
+/public/storage
+/bootstrap/ssr
+
+# Environment & Credentials
+.env
+.env.backup
+.env.production
+.env.*.local
+!.env.example
+auth.json
+/storage/*.key
+.agent/skills/laravel-setup/credentials
+.agent/skills/laravel-setup/credentials/
+
+# Logs & Caches
+/storage/logs/*.log
+npm-debug.log
+yarn-error.log
+.phpunit.result.cache
+*.log
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
+
+# IDE & Local Environment
+/.fleet
+/.idea
+/.vscode
+Homestead.json
+Homestead.yaml

@@ -1,0 +1,26 @@
+@startuml UC33_Cetak_Label_Pengiriman_PDF
+skinparam shadowing false
+title Activity Diagram UC-33: Cetak Label Pengiriman (Shipping Slip PDF) [RPT-10]
+
+|Pemilik Toko|
+start
+:Membuka detail pesanan berstatus 'paid' atau 'processing';
+:Menekan tombol "Cetak Label Pengiriman";
+
+|Sistem (Laravel)|
+:Verifikasi Policy kepemilikan (order.store_id == user.store.id);
+if (Berhak mencetak label?) then (Tidak)
+  |Pemilik Toko|
+  :Tampilkan error HTTP 403 Forbidden;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Ambil data order, order_items, alamat tujuan (snapshot JSON),\ndata pengirim (stores), nama kurir & layanan, serta catatan pembeli;
+  |Sistem (Laravel)|
+  :Susun layout Shipping Slip (kode order/barcode, penerima, pengirim,\nlayanan kurir, berat total, daftar ringkas barang);
+  :Render template Blade label pengiriman menjadi PDF via DomPDF;
+  |Pemilik Toko|
+  :Tampilkan preview PDF siap cetak (kertas A6/Thermal/A4) untuk ditempel di paket;
+  stop
+endif
+@enduml

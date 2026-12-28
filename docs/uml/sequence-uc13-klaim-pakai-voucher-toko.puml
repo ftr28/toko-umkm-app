@@ -1,0 +1,55 @@
+@startuml Sequence_UC13_Klaim_Pakai_Voucher_Toko
+skinparam shadowing false
+title Sequence Diagram UC-13: Klaim / Pakai Voucher Toko
+
+actor "Pembeli" as Buyer
+participant "CheckoutController" as Controller
+participant "VoucherService" as Service
+participant "Voucher" as VoucherModel
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : POST /checkout/apply-voucher (store_id, code, subtotal)
+Controller -> Service : validateAndCalculate(storeId, code, subtotal)
+Service -> VoucherModel : where('store_id', storeId)->where('code', code)->first()
+VoucherModel -> DB : SELECT * FROM vouchers WHERE store_id = ? AND code = ? LIMIT 1
+DB --> VoucherModel : voucher / null
+VoucherModel --> Service : Voucher / null
+
+alt Voucher tidak ditemukan atau is_active == false
+    Service --> Controller : InvalidVoucherException
+    Controller --> Buyer : Tampilkan "Kode voucher tidak ditemukan atau tidak aktif"
+else Voucher aktif ditemukan
+    alt Diluar masa berlaku (now not between starts_at and ends_at)
+        Service --> Controller : ExpiredVoucherException
+        Controller --> Buyer : Tampilkan "Voucher sudah kedaluwarsa atau belum dimulai"
+    else Dalam masa berlaku
+        alt Kuota habis (used_count >= quota)
+            Service --> Controller : VoucherQuotaExceededException
+            Controller --> Buyer : Tampilkan "Kuota voucher sudah habis"
+        else Kuota masih tersedia
+            alt Subtotal < min_purchase
+                Service --> Controller : MinPurchaseNotMetException
+                Controller --> Buyer : Tampilkan pesan syarat minimal belanja belum terpenuhi
+            else Syarat minimal belanja terpenuhi
+                alt Tipe voucher == 'percent'
+                    Service -> Service : discount = subtotal * (value / 100)
+                    opt max_discount > 0 dan discount > max_discount
+                        Service -> Service : discount = max_discount
+                    end
+                else Tipe voucher == 'fixed'
+                    Service -> Service : discount = min(value, subtotal)
+                end
+
+                opt Saat proses finalisasi checkout disimpan
+                    Service -> VoucherModel : incrementUsedCountAtomically(voucher.id)
+                    VoucherModel -> DB : UPDATE vouchers SET used_count = used_count + 1\nWHERE id = ? AND used_count < quota
+                    DB --> VoucherModel : affectedRows
+                end
+
+                Service --> Controller : {voucher_id, discount_amount}
+                Controller --> Buyer : Tampilkan potongan diskon pada ringkasan total toko
+            end
+        end
+    end
+end
+@enduml

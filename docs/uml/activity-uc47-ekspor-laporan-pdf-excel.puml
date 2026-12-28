@@ -1,0 +1,35 @@
+@startuml UC47_Ekspor_Laporan_PDF_Excel
+skinparam shadowing false
+title Activity Diagram UC-47: Ekspor Laporan (PDF / Excel)
+
+|Seller / Admin|
+start
+:Pada salah satu halaman laporan (RPT-02 s.d. RPT-09, RPT-11, RPT-12),\nmenekan tombol "Ekspor PDF" atau "Ekspor Excel";
+
+|Sistem (Laravel)|
+:Terima jenis laporan, parameter filter aktif, dan format target (pdf/xlsx);
+:Verifikasi Policy hak akses (Seller hanya untuk store_id miliknya, Admin untuk platform);
+:Panggil query dari ReportService dengan seluruh baris hasil filter (tanpa pagination);
+
+if (Jumlah data > 0?) then (Tidak)
+  |Seller / Admin|
+  :Tampilkan notifikasi peringatan "Tidak ada data untuk diekspor";
+  stop
+else (Ya)
+  |Sistem (Laravel)|
+  if (Format ekspor yang dipilih?) then (PDF)
+    :Siapkan metadata laporan (nama toko/platform, periode, tanggal cetak, pencetak);
+    :Render template Blade cetak laporan ke PDF via barryvdh/laravel-dompdf;
+    |Seller / Admin|
+    :Browser mengunduh / membuka file Laporan-{nama}-{tanggal}.pdf;
+    stop
+  else (Excel / CSV)
+    |Sistem (Laravel)|
+    :Panggil Export Class (maatwebsite/excel) dengan header kolom,\nformatting angka/mata uang, dan ringkasan total di baris akhir;
+    :Generate file spreadsheet (.xlsx / .csv);
+    |Seller / Admin|
+    :Browser mengunduh file Laporan-{nama}-{tanggal}.xlsx;
+    stop
+  endif
+endif
+@enduml

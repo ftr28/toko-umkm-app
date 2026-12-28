@@ -1,0 +1,45 @@
+@startuml Sequence_UC46_Laporan_Keuangan_Withdraw
+skinparam shadowing false
+title Sequence Diagram UC-46: Laporan Keuangan, Arus Saldo & Pencairan Dana [RPT-09]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportService" as Service
+participant "Store" as StoreModel
+participant "Order" as OrderModel
+participant "StoreBalanceLog" as BalanceLogModel
+participant "Withdrawal" as WithdrawModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/finance?start_date=...&end_date=...&flow=all|in|out&withdraw_status=...
+Controller -> Service : getStoreFinanceReport(storeId, filters)
+
+par Query Buku Besar Keuangan Toko
+    Service -> StoreModel : findOrFail(storeId)
+    StoreModel -> DB : SELECT balance FROM stores WHERE id = ?
+    Service -> OrderModel : calculateOnHoldEscrow(storeId)
+    OrderModel -> DB : SELECT SUM(total_amount - platform_fee) FROM orders WHERE store_id = ? AND status IN ('paid','processing','shipped','disputed')
+else
+    Service -> OrderModel : getCompletedCashInflows(storeId, filters)
+    OrderModel -> DB : SELECT order_number, completed_at, subtotal, shipping_cost, discount_amount, platform_fee FROM orders WHERE store_id = ? AND status = 'completed'
+    Service -> BalanceLogModel : getLedgerHistory(storeId, filters)
+    BalanceLogModel -> DB : SELECT * FROM store_balance_logs WHERE store_id = ? ORDER BY created_at DESC
+else
+    Service -> WithdrawModel : getWithdrawalHistory(storeId, filters)
+    WithdrawModel -> DB : SELECT * FROM withdrawals WHERE store_id = ? ORDER BY created_at DESC
+end
+
+Service -> Service : compileStoreLedger()
+
+alt Belum ada arus kas pada periode ini
+    Service --> Controller : emptyLedger
+    Controller --> Seller : Tampilkan ringkasan saldo 0 & pesan "Belum ada arus kas pada periode ini"
+else Terdapat riwayat transaksi keuangan
+    Service --> Controller : financeReport
+    Controller --> Seller : Tampilkan ringkasan saldo, rincian dana masuk, potongan platform, & riwayat withdraw
+
+    opt Pemilik Toko ingin ekspor laporan keuangan
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

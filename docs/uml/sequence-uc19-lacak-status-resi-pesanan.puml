@@ -1,0 +1,41 @@
+@startuml Sequence_UC19_Lacak_Status_Resi_Pesanan
+skinparam shadowing false
+title Sequence Diagram UC-19: Lacak Status & Resi Pesanan
+
+actor "Pembeli" as Buyer
+participant "BuyerOrderController" as Controller
+participant "OrderPolicy" as Policy
+participant "Order" as OrderModel
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /buyer/orders?status=...
+Controller -> OrderModel : where('buyer_id', authId)->scopeFilterByStatus(status)->with('store')->paginate(15)
+OrderModel -> DB : SELECT * FROM orders WHERE buyer_id = ? ORDER BY created_at DESC
+DB --> OrderModel : paginatedOrders
+OrderModel --> Controller : orders
+Controller --> Buyer : Tampilkan daftar pesanan sesuai tab status
+
+Buyer -> Controller : GET /buyer/orders/{orderNumber}
+Controller -> OrderModel : where('order_number', orderNumber)->firstOrFail()
+OrderModel -> DB : SELECT * FROM orders WHERE order_number = ? LIMIT 1
+DB --> OrderModel : order
+OrderModel --> Controller : Order
+
+Controller -> Policy : view(authUser, order)
+
+alt Tidak berhak melihat pesanan
+    Policy --> Controller : AuthorizationException
+    Controller --> Buyer : HTTP 403 Forbidden
+else Berhak melihat pesanan
+    Policy --> Controller : authorized
+    Controller -> OrderModel : load(['items', 'store', 'payment'])
+    OrderModel -> DB : SELECT order_items, stores, payments WHERE order_id = ?
+    DB --> OrderModel : relations
+    Controller -> Controller : buildOrderTimeline(order)
+    Controller --> Buyer : Tampilkan daftar item, rincian biaya, dan linimasa status
+
+    opt Status == 'shipped' atau 'completed'
+        Buyer -> Buyer : Lihat nama kurir, layanan, dan salin tracking_number untuk cek ekspedisi
+    end
+end
+@enduml

@@ -1,0 +1,40 @@
+@startuml Sequence_UC39_Laporan_Penjualan_Periodik
+skinparam shadowing false
+title Sequence Diagram UC-39: Laporan Penjualan & Pendapatan Periodik [RPT-02]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportFilterRequest" as Request
+participant "ReportService" as Service
+participant "Order" as OrderModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/sales?start_date=...&end_date=...&group_by=day|month
+Controller -> Request : rules() / validate start_date, end_date & group_by
+
+alt Rentang tanggal tidak valid
+    Request --> Controller : ValidationException
+    Controller --> Seller : Tampilkan pesan error "Rentang tanggal tidak valid"
+else Filter tanggal valid
+    Request --> Controller : filters
+    Controller -> Service : getPeriodicSalesReport(storeId, filters)
+    Service -> OrderModel : aggregateSalesByPeriod(storeId, startDate, endDate, groupBy)
+    OrderModel -> DB : SELECT DATE/DATE_FORMAT(paid_at) as period, COUNT(*) as orders_count,\nSUM(subtotal) as gross_sales, SUM(discount_amount) as total_discount,\nSUM(shipping_cost) as total_shipping, SUM(platform_fee) as total_fee\nFROM orders WHERE store_id = ? AND status IN ('paid','processing','shipped','completed')\nGROUP BY period
+    DB --> OrderModel : rows
+    OrderModel --> Service : collection
+
+    alt Data transaksi tidak ditemukan
+        Service --> Controller : emptyReport
+        Controller --> Seller : Tampilkan tabel/grafik kosong "Tidak ada transaksi valid pada periode ini"
+    else Data transaksi ditemukan
+        Service -> Service : calculateNetRevenue()
+        Service -> Service : buildChartDataset()
+        Service --> Controller : reportData
+        Controller --> Seller : Tampilkan grafik Gross vs Net Revenue & tabel rekap periodik
+
+        opt Pemilik Toko ingin mencetak / mengunduh laporan
+            Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+        end
+    end
+end
+@enduml

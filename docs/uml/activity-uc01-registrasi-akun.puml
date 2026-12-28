@@ -1,0 +1,38 @@
+@startuml UC01_Registrasi_Akun
+skinparam shadowing false
+title Activity Diagram UC-01: Registrasi Akun
+
+|Pengunjung|
+start
+:Membuka halaman registrasi TokoKita;
+:Mengisi form registrasi\n(nama, email, no. HP, password, konfirmasi password);
+:Menekan tombol "Daftar";
+
+|Sistem (Laravel)|
+:Validasi format input FormRequest\n(wajib isi, format email, min. 8 karakter password);
+if (Format input valid?) then (Tidak)
+  |Pengunjung|
+  :Menampilkan pesan error validasi pada form;
+  stop
+else (Ya)
+  |Database (MySQL)|
+  :Cek keunikan email pada tabel users;
+  if (Email sudah terdaftar?) then (Ya)
+    |Pengunjung|
+    :Menampilkan pesan "Email sudah digunakan";
+    stop
+  else (Tidak)
+    |Sistem (Laravel)|
+    :Hash password menggunakan Bcrypt/Argon2;
+    :Set role default = "buyer" dan is_active = true;
+    |Database (MySQL)|
+    :Simpan data pengguna baru ke tabel users;
+    |Sistem (Laravel)|
+    :Kirim email verifikasi ke alamat email pengguna;
+    :Buat sesi login (Auth::login) dan regenerate session;
+    |Pengunjung|
+    :Diarahkan ke halaman beranda / notifikasi verifikasi email;
+    stop
+  endif
+endif
+@enduml

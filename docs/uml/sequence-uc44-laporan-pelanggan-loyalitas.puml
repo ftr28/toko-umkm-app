@@ -1,0 +1,31 @@
+@startuml Sequence_UC44_Laporan_Pelanggan_Loyalitas
+skinparam shadowing false
+title Sequence Diagram UC-44: Laporan Pelanggan & Loyalitas Pembeli [RPT-07]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportService" as Service
+participant "Order" as OrderModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/customers?start_date=...&end_date=...&sort=total_spent|frequency|latest
+Controller -> Service : getCustomerLoyaltyReport(storeId, filters)
+Service -> OrderModel : aggregateCustomerMetrics(storeId, filters)
+OrderModel -> DB : SELECT buyer_id, users.name, users.email,\nCOUNT(orders.id) as order_frequency,\nSUM(total_amount) as total_spent,\nAVG(total_amount) as avg_order_value,\nMAX(paid_at) as last_transaction_at\nFROM orders JOIN users ON ... WHERE orders.store_id = ?\nAND orders.status IN ('paid','processing','shipped','completed')\nGROUP BY buyer_id ORDER BY [sort] DESC
+DB --> OrderModel : customerRows
+OrderModel --> Service : collection
+
+alt Tidak ada data pelanggan pada periode ini
+    Service --> Controller : emptyReport
+    Controller --> Seller : Tampilkan pesan "Belum ada data pelanggan pada periode ini"
+else Data pelanggan ditemukan
+    Service -> Service : classifyCustomerRetention()
+    Service -> Service : buildChartDataset()
+    Service --> Controller : reportData
+    Controller --> Seller : Tampilkan grafik retensi (New vs Repeat Buyer) & tabel loyalitas pembeli
+
+    opt Pemilik Toko ingin ekspor laporan
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml

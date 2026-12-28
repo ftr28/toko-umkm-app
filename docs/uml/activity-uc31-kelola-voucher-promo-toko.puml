@@ -1,0 +1,40 @@
+@startuml UC31_Kelola_Voucher_Promo_Toko
+skinparam shadowing false
+title Activity Diagram UC-31: Kelola Voucher & Promo Toko
+
+|Pemilik Toko|
+start
+:Membuka menu "Voucher & Promo Toko";
+
+|Database (MySQL)|
+:Ambil daftar vouchers milik store_id;
+
+|Pemilik Toko|
+if (Operasi yang dipilih?) then (Buat / Ubah Voucher)
+  :Mengisi kode voucher (unik per toko), tipe (nominal / persen),\nnilai potongan, maksimal diskon, minimal belanja, kuota, dan periode aktif;
+  :Menekan "Simpan Voucher";
+  |Sistem (Laravel)|
+  :Validasi input (ends_at > starts_at, jika percent <= 100,\nkode alfanumerik uppercase tanpa spasi);
+  if (Validasi lolos?) then (Tidak)
+    |Pemilik Toko|
+    :Tampilkan pesan error validasi;
+    stop
+  else (Ya)
+    |Database (MySQL)|
+    :Simpan / update data pada tabel vouchers;
+    |Pemilik Toko|
+    :Tampilkan notifikasi "Voucher toko berhasil disimpan";
+    stop
+  endif
+else (Aktifkan / Nonaktifkan Voucher)
+  |Pemilik Toko|
+  :Mengklik toggle status aktif pada voucher terpilih;
+  |Sistem (Laravel)|
+  :Verifikasi Policy kepemilikan store_id;
+  |Database (MySQL)|
+  :Toggle kolom vouchers.is_active;
+  |Pemilik Toko|
+  :Perbarui tampilan status voucher;
+  stop
+endif
+@enduml

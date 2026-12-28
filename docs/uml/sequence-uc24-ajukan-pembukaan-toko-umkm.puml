@@ -1,0 +1,43 @@
+@startuml Sequence_UC24_Ajukan_Pembukaan_Toko_UMKM
+skinparam shadowing false
+title Sequence Diagram UC-24: Ajukan Pembukaan Toko UMKM
+
+actor "Pembeli (Calon Seller)" as Buyer
+participant "StoreApplicationController" as Controller
+participant "StoreApplicationRequest" as Request
+participant "Store" as StoreModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Buyer -> Controller : GET /store/apply
+Controller -> StoreModel : where('user_id', authId)->first()
+StoreModel -> DB : SELECT * FROM stores WHERE user_id = ? LIMIT 1
+DB --> StoreModel : existingStore / null
+StoreModel --> Controller : Store / null
+
+alt Sudah pernah mengajukan toko dan status != 'rejected'
+    Controller --> Buyer : Tampilkan halaman status toko saat ini (pending/active/suspended)
+else Belum punya toko atau status == 'rejected'
+    alt Status sebelumnya == 'rejected'
+        Controller --> Buyer : Tampilkan alasan penolakan & form pengajuan ulang
+    else Belum pernah mengajukan
+        Controller --> Buyer : Tampilkan form pendaftaran toko UMKM
+    end
+
+    Buyer -> Controller : POST /store/apply (name, slug, description, city_id, address, phone, bank_info, verification_doc)
+    Controller -> Request : rules() / validate slug, rekening & verification_doc
+
+    alt Validasi tidak lolos
+        Request --> Controller : ValidationException
+        Controller --> Buyer : Tampilkan pesan error validasi
+    else Validasi lolos
+        Request --> Controller : validatedData
+        Controller -> Controller : Simpan dokumen verifikasi ke storage/store-docs
+        Controller -> StoreModel : updateOrCreate(['user_id' => authId], data + ['status' => 'pending'])
+        StoreModel -> DB : INSERT/UPDATE stores SET status = 'pending'
+        DB --> StoreModel : store
+        Controller -> Notif : notifyStoreApplicationSubmitted(store) [UC-48]
+        Controller --> Buyer : Tampilkan halaman "Pengajuan Toko Sedang Menunggu Verifikasi Admin"
+    end
+end
+@enduml

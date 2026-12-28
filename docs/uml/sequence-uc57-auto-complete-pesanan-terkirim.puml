@@ -1,0 +1,60 @@
+@startuml Sequence_UC57_Auto_Complete_Pesanan_Terkirim
+skinparam shadowing false
+title Sequence Diagram UC-57: Auto-Complete Pesanan Terkirim (H+N Hari)
+
+actor "Laravel Scheduler" as Scheduler
+participant "AutoCompleteShippedOrdersCommand" as Command
+participant "OrderService" as OrderService
+participant "EscrowService" as EscrowService
+participant "Order" as OrderModel
+participant "Store" as StoreModel
+participant "StoreBalanceLog" as BalanceLogModel
+participant "Product" as ProductModel
+participant "NotificationService" as Notif
+database "Database\n(MySQL)" as DB
+
+Scheduler -> Command : jalankan `orders:auto-complete` [harian / per jam]
+Command -> Command : handle(orderService)
+Command -> OrderService : autoCompleteShippedOrders()
+OrderService -> OrderModel : eligibleForAutoComplete(daysN)
+OrderModel -> DB : SELECT * FROM orders WHERE status = 'shipped'\nAND shipped_at <= NOW() - INTERVAL ? DAY\nAND NOT EXISTS (SELECT 1 FROM complaints WHERE order_id = orders.id AND status IN ('open','under_review'))
+DB --> OrderModel : eligibleOrders
+
+alt Tidak ada pesanan memenuhi syarat
+    OrderService -> OrderService : Catat log "0 pesanan selesai otomatis"
+else Ada pesanan memenuhi syarat
+    loop Untuk setiap order memenuhi syarat
+        OrderService -> DB : DB::beginTransaction()
+        OrderService -> OrderModel : where('id', order.id)->lockForUpdate()->first()
+        OrderModel -> DB : SELECT * FROM orders WHERE id = ? FOR UPDATE
+        DB --> OrderModel : lockedOrder
+
+        alt Status masih 'shipped' dan tidak ada komplain aktif
+            OrderService -> OrderModel : update(['status' => 'completed', 'completed_at' => now()])
+            OrderModel -> DB : UPDATE orders SET status = 'completed', completed_at = NOW() WHERE id = ?
+
+            OrderService -> EscrowService : releaseFundsToStore(lockedOrder)
+            EscrowService -> StoreModel : where('id', lockedOrder.store_id)->lockForUpdate()->first()
+            StoreModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
+            EscrowService -> StoreModel : increment('balance', netAmount)
+            StoreModel -> DB : UPDATE stores SET balance = balance + ? WHERE id = ?
+            EscrowService -> BalanceLogModel : create(store_id, order_id, type='credit', netAmount, balance_before, balance_after)
+            BalanceLogModel -> DB : INSERT INTO store_balance_logs (...)
+
+            OrderService -> ProductModel : incrementSoldCounts(lockedOrder.items)
+            ProductModel -> DB : UPDATE products SET sold_count = sold_count + qty
+
+            OrderService -> DB : DB::commit()
+            par Notifikasi penyelesaian otomatis
+                OrderService -> Notif : notifyOrderCompleted(lockedOrder, netAmount, true)
+            else
+                OrderService -> Notif : notifyOrderCompleted(lockedOrder, netAmount, true)
+            end
+        else Status sudah berubah atau ada komplain baru
+            OrderService -> DB : DB::rollBack()
+        end
+    end
+end
+OrderService --> Command : completedCount
+Command --> Scheduler : return Command::SUCCESS
+@enduml

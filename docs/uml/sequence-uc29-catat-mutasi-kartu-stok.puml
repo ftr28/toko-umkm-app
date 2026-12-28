@@ -1,0 +1,30 @@
+@startuml Sequence_UC29_Catat_Mutasi_Kartu_Stok
+skinparam shadowing false
+title Sequence Diagram UC-29: Catat Mutasi Kartu Stok
+
+participant "Caller Service / Controller" as Caller
+participant "StockService" as Service
+participant "StockMutation" as MutationModel
+participant "Product" as ProductModel
+database "Database\n(MySQL)" as DB
+
+Caller -> Service : recordMutation(productId, variantId, type, quantity, stockBefore, stockAfter, refType, refId, notes, userId)
+Service -> Service : validateStockConsistency(type, stockBefore, quantity, stockAfter)
+
+Service -> MutationModel : create(mutationData + created_by=userId)
+MutationModel -> DB : INSERT INTO stock_mutations (product_id, variant_id, type, quantity, stock_before, stock_after, ...)
+DB --> MutationModel : savedMutation
+MutationModel --> Service : StockMutation
+
+opt type == 'out' atau type == 'adjustment'
+    Service -> ProductModel : find(productId, ['id', 'min_stock', 'store_id'])
+    ProductModel -> DB : SELECT id, min_stock, store_id FROM products WHERE id = ?
+    DB --> ProductModel : product
+
+    opt stockAfter <= product.min_stock
+        Service -> Service : evaluateLowStock(product, variantId, stockAfter) [UC-30]
+    end
+end
+
+Service --> Caller : return StockMutation
+@enduml

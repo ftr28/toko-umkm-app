@@ -1,0 +1,53 @@
+@startuml UC52_Mediasi_Putuskan_Sengketa_Komplain
+skinparam shadowing false
+title Activity Diagram UC-52: Mediasi & Putuskan Sengketa Komplain
+
+|Admin Platform|
+start
+:Membuka menu "Sengketa & Komplain Pesanan";
+
+|Database (MySQL)|
+:Ambil daftar tiket komplain berstatus 'open' atau 'under_review';
+
+|Admin Platform|
+:Memilih tiket komplain;
+:Menelaah kronologi, bukti foto/video Pembeli,\nserta tanggapan & bukti packing dari Pemilik Toko;
+:Menuliskan catatan keputusan mediasi Admin;
+
+if (Keputusan akhir mediasi?) then (Setujui Refund ke Pembeli)
+  :Menekan "Putuskan Refund Pembeli";
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  |Database (MySQL)|
+  :Update complaints.status = 'resolved_refund', resolved_by, resolved_at;
+  :Update orders.status = 'refunded';
+  :Update payments.status = 'refunded' / catat pengembalian dana pembeli;
+  |Sistem (Laravel)|
+  :Jika barang dikembalikan ke penjual, catat penyesuaian stok (UC-58);
+  :Commit DB::transaction();
+  fork
+    :Notifikasi ke Pembeli bahwa refund disetujui;
+  fork again
+    :Notifikasi ke Penjual bahwa dana dikembalikan ke Pembeli;
+  end fork
+  stop
+else (Tolak Komplain / Teruskan Dana ke Penjual)
+  |Admin Platform|
+  :Menekan "Selesaikan & Teruskan Dana ke Penjual";
+  |Sistem (Laravel)|
+  :Mulai DB::transaction();
+  :Hitung net_amount untuk penjual;
+  |Database (MySQL)|
+  :Update complaints.status = 'resolved_seller', resolved_by, resolved_at;
+  :Update orders.status = 'completed', completed_at = now();
+  :Kunci baris toko (FOR UPDATE), tambah stores.balance += net_amount,\nserta catat kredit saldo ke store_balance_logs;
+  |Sistem (Laravel)|
+  :Commit DB::transaction();
+  fork
+    :Notifikasi ke Pembeli bahwa komplain ditutup;
+  fork again
+    :Notifikasi ke Penjual bahwa saldo telah diteruskan;
+  end fork
+  stop
+endif
+@enduml

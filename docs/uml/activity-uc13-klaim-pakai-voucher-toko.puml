@@ -1,0 +1,52 @@
+@startuml UC13_Klaim_Pakai_Voucher_Toko
+skinparam shadowing false
+title Activity Diagram UC-13: Klaim / Pakai Voucher Toko
+
+|Pembeli|
+start
+:Memasukkan atau memilih kode voucher milik toko pada halaman checkout;
+:Menekan "Gunakan Voucher";
+
+|Database (MySQL)|
+:Cari voucher berdasarkan store_id dan code pada tabel vouchers;
+
+|Sistem (Laravel)|
+if (Voucher ditemukan & is_active == true?) then (Tidak)
+  |Pembeli|
+  :Tampilkan pesan "Kode voucher tidak ditemukan atau tidak aktif";
+  stop
+else (Ya)
+  :Cek rentang tanggal berlaku (now between starts_at and ends_at);
+  if (Masih dalam masa berlaku?) then (Tidak)
+    |Pembeli|
+    :Tampilkan pesan "Voucher sudah kedaluwarsa atau belum dimulai";
+    stop
+  else (Ya)
+    if (used_count < quota?) then (Tidak)
+      |Pembeli|
+      :Tampilkan pesan "Kuota voucher sudah habis";
+      stop
+    else (Ya)
+      if (Subtotal belanja toko >= min_purchase?) then (Tidak)
+        |Pembeli|
+        :Tampilkan pesan syarat minimal belanja tidak terpenuhi;
+        stop
+      else (Ya)
+        if (Tipe voucher?) then (percent)
+          :Hitung diskon = subtotal * (value / 100);
+          if (max_discount > 0 dan diskon > max_discount?) then (Ya)
+            :Batasi diskon = max_discount;
+          endif
+        else (fixed)
+          :Set diskon = min(value, subtotal);
+        endif
+        |Database (MySQL)|
+        :Saat checkout disimpan, increment used_count secara atomik\n(update where used_count < quota);
+        |Pembeli|
+        :Tampilkan potongan diskon pada ringkasan total toko;
+        stop
+      endif
+    endif
+  endif
+endif
+@enduml

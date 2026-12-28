@@ -1,0 +1,35 @@
+@startuml Sequence_UC41_Laporan_Produk_Terlaris
+skinparam shadowing false
+title Sequence Diagram UC-41: Laporan Produk Terlaris & Performa Katalog [RPT-04]
+
+actor "Pemilik Toko" as Seller
+participant "SellerReportController" as Controller
+participant "ReportFilterRequest" as Request
+participant "ReportService" as Service
+participant "OrderItem" as OrderItemModel
+database "Database\n(MySQL)" as DB
+
+Seller -> Controller : GET /seller/reports/top-products?start_date=...&end_date=...&category_id=...&limit=10
+Controller -> Request : rules() / validate filters
+Request --> Controller : validatedFilters
+
+Controller -> Service : getTopProductsReport(storeId, validatedFilters)
+Service -> OrderItemModel : aggregateTopSelling(storeId, validatedFilters)
+OrderItemModel -> DB : SELECT product_id, variant_id, product_name_snapshot,\nSUM(quantity) as total_sold, SUM(order_items.subtotal) as total_revenue,\nAVG(reviews.rating) as avg_rating\nFROM order_items JOIN orders ON ... LEFT JOIN reviews ON ...\nWHERE orders.store_id = ? AND orders.status IN ('paid','processing','shipped','completed')\nGROUP BY product_id, variant_id ORDER BY total_sold DESC LIMIT ?
+DB --> OrderItemModel : rows
+OrderItemModel --> Service : productRows
+
+alt Data penjualan produk kosong
+    Service --> Controller : emptyReport
+    Controller --> Seller : Tampilkan pesan "Belum ada data penjualan produk pada periode ini"
+else Data penjualan produk tersedia
+    Service -> Service : calculateRevenueContribution()
+    Service -> Service : buildChartDataset()
+    Service --> Controller : reportData
+    Controller --> Seller : Tampilkan Horizontal Bar Chart Top-N & tabel performa produk
+
+    opt Pemilik Toko ingin ekspor laporan
+        Seller -> Controller : Klik "Ekspor PDF" atau "Ekspor Excel" -> lanjutkan ke UC-47
+    end
+end
+@enduml
