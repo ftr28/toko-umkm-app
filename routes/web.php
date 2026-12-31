@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Buyer\DashboardController as BuyerDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Seller\DashboardController as SellerDashboardController;
+use App\Http\Controllers\Seller\ProductController as SellerProductController;
 use App\Http\Controllers\Seller\StoreCategoryController as SellerStoreCategoryController;
 use App\Http\Controllers\Seller\StoreController as SellerStoreController;
 use Illuminate\Http\Request;
@@ -53,6 +54,8 @@ Route::middleware(['auth', 'active', 'role:seller'])
         Route::get('/store/{store}/edit', [SellerStoreController::class, 'edit'])->name('store.edit');
         Route::put('/store/{store}', [SellerStoreController::class, 'update'])->name('store.update');
         Route::resource('store-categories', SellerStoreCategoryController::class)->except(['show']);
+        Route::patch('/products/{product}/stock', [SellerProductController::class, 'adjustStock'])->name('products.adjustStock');
+        Route::resource('products', SellerProductController::class);
     });
 
 Route::middleware(['auth', 'active', 'role:buyer'])

@@ -32,6 +32,9 @@
                         <x-nav-link :href="route('seller.store-categories.index')" :active="request()->routeIs('seller.store-categories.*')">
                             Etalase Toko
                         </x-nav-link>
+                        <x-nav-link :href="route('seller.products.index')" :active="request()->routeIs('seller.products.*')">
+                            Produk Saya
+                        </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -108,6 +111,9 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('seller.store-categories.index')" :active="request()->routeIs('seller.store-categories.*')">
                     Etalase Toko
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('seller.products.index')" :active="request()->routeIs('seller.products.*')">
+                    Produk Saya
                 </x-responsive-nav-link>
             @endif
         </div>
