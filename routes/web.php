@@ -4,8 +4,10 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Buyer\DashboardController as BuyerDashboardController;
+use App\Http\Controllers\Buyer\OrderController as BuyerOrderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Seller\DashboardController as SellerDashboardController;
+use App\Http\Controllers\Seller\OrderController as SellerOrderController;
 use App\Http\Controllers\Seller\ProductController as SellerProductController;
 use App\Http\Controllers\Seller\StoreCategoryController as SellerStoreCategoryController;
 use App\Http\Controllers\Seller\StoreController as SellerStoreController;
@@ -56,6 +58,9 @@ Route::middleware(['auth', 'active', 'role:seller'])
         Route::resource('store-categories', SellerStoreCategoryController::class)->except(['show']);
         Route::patch('/products/{product}/stock', [SellerProductController::class, 'adjustStock'])->name('products.adjustStock');
         Route::resource('products', SellerProductController::class);
+        Route::get('/orders', [SellerOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/{order}', [SellerOrderController::class, 'show'])->name('orders.show');
+        Route::patch('/orders/{order}/status', [SellerOrderController::class, 'updateStatus'])->name('orders.updateStatus');
     });
 
 Route::middleware(['auth', 'active', 'role:buyer'])
@@ -63,6 +68,10 @@ Route::middleware(['auth', 'active', 'role:buyer'])
     ->name('buyer.')
     ->group(function () {
         Route::get('/dashboard', [BuyerDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/orders', [BuyerOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/{order}', [BuyerOrderController::class, 'show'])->name('orders.show');
+        Route::patch('/orders/{order}/cancel', [BuyerOrderController::class, 'cancel'])->name('orders.cancel');
+        Route::patch('/orders/{order}/confirm-received', [BuyerOrderController::class, 'confirmReceived'])->name('orders.confirmReceived');
     });
 
 Route::middleware(['auth', 'active'])->group(function () {

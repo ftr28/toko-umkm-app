@@ -35,6 +35,15 @@
                         <x-nav-link :href="route('seller.products.index')" :active="request()->routeIs('seller.products.*')">
                             Produk Saya
                         </x-nav-link>
+                        <x-nav-link :href="route('seller.orders.index')" :active="request()->routeIs('seller.orders.*')">
+                            Pesanan
+                        </x-nav-link>
+                    @endif
+
+                    @if (Auth::user()->isBuyer())
+                        <x-nav-link :href="route('buyer.orders.index')" :active="request()->routeIs('buyer.orders.*')">
+                            Pesanan Saya
+                        </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -114,6 +123,15 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('seller.products.index')" :active="request()->routeIs('seller.products.*')">
                     Produk Saya
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('seller.orders.index')" :active="request()->routeIs('seller.orders.*')">
+                    Pesanan
+                </x-responsive-nav-link>
+            @endif
+
+            @if (Auth::user()->isBuyer())
+                <x-responsive-nav-link :href="route('buyer.orders.index')" :active="request()->routeIs('buyer.orders.*')">
+                    Pesanan Saya
                 </x-responsive-nav-link>
             @endif
         </div>
