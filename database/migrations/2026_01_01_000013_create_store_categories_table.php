@@ -1,0 +1,31 @@
+<?php
+
+/**
+ * Tujuan: Membuat tabel store_categories untuk etalase internal yang dikelola pemilik toko UMKM.
+ */
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('store_categories', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('store_id')->constrained('stores')->cascadeOnDelete();
+            $table->string('name', 100);
+            $table->string('slug', 120);
+            $table->integer('sort_order')->default(0);
+            $table->timestamps();
+
+            $table->unique(['store_id', 'slug'], 'uq_store_categories_store_slug');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('store_categories');
+    }
+};
