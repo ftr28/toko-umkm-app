@@ -15,6 +15,24 @@
                     <x-nav-link :href="route(Auth::user()->dashboardRouteName())" :active="request()->routeIs('admin.dashboard', 'seller.dashboard', 'buyer.dashboard', 'dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+
+                    @if (Auth::user()->isAdmin())
+                        <x-nav-link :href="route('admin.categories.index')" :active="request()->routeIs('admin.categories.*')">
+                            Kategori
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.stores.index')" :active="request()->routeIs('admin.stores.*')">
+                            Toko UMKM
+                        </x-nav-link>
+                    @endif
+
+                    @if (Auth::user()->isSeller())
+                        <x-nav-link :href="route('seller.store.show')" :active="request()->routeIs('seller.store.*')">
+                            Toko Saya
+                        </x-nav-link>
+                        <x-nav-link :href="route('seller.store-categories.index')" :active="request()->routeIs('seller.store-categories.*')">
+                            Etalase Toko
+                        </x-nav-link>
+                    @endif
                 </div>
             </div>
 
@@ -74,6 +92,24 @@
             <x-responsive-nav-link :href="route(Auth::user()->dashboardRouteName())" :active="request()->routeIs('admin.dashboard', 'seller.dashboard', 'buyer.dashboard', 'dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+
+            @if (Auth::user()->isAdmin())
+                <x-responsive-nav-link :href="route('admin.categories.index')" :active="request()->routeIs('admin.categories.*')">
+                    Kategori
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.stores.index')" :active="request()->routeIs('admin.stores.*')">
+                    Toko UMKM
+                </x-responsive-nav-link>
+            @endif
+
+            @if (Auth::user()->isSeller())
+                <x-responsive-nav-link :href="route('seller.store.show')" :active="request()->routeIs('seller.store.*')">
+                    Toko Saya
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('seller.store-categories.index')" :active="request()->routeIs('seller.store-categories.*')">
+                    Etalase Toko
+                </x-responsive-nav-link>
+            @endif
         </div>
 
         <!-- Responsive Settings Options -->
