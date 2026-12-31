@@ -3,7 +3,10 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -71,5 +74,125 @@ class User extends Authenticatable
     public function isBuyer(): bool
     {
         return $this->role === 'buyer';
+    }
+
+    /**
+     * Relasi toko UMKM milik pengguna (satu seller maksimal satu toko).
+     */
+    public function store(): HasOne
+    {
+        return $this->hasOne(Store::class);
+    }
+
+    /**
+     * Relasi daftar alamat pengiriman milik pengguna.
+     */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(UserAddress::class);
+    }
+
+    /**
+     * Relasi keranjang belanja aktif milik pembeli.
+     */
+    public function cart(): HasOne
+    {
+        return $this->hasOne(Cart::class);
+    }
+
+    /**
+     * Relasi daftar pesanan yang dibuat sebagai pembeli.
+     */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'buyer_id');
+    }
+
+    /**
+     * Relasi daftar ulasan produk yang ditulis oleh pembeli.
+     */
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'buyer_id');
+    }
+
+    /**
+     * Relasi tiket komplain yang diajukan oleh pembeli.
+     */
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'buyer_id');
+    }
+
+    /**
+     * Relasi tiket komplain yang diselesaikan oleh admin ini.
+     */
+    public function resolvedComplaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'resolved_by');
+    }
+
+    /**
+     * Relasi pengajuan pencairan saldo yang diproses oleh admin ini.
+     */
+    public function processedWithdrawals(): HasMany
+    {
+        return $this->hasMany(Withdrawal::class, 'processed_by');
+    }
+
+    /**
+     * Relasi notifikasi sistem milik pengguna.
+     */
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(Notification::class);
+    }
+
+    /**
+     * Relasi log aktivitas moderasi yang dicatat oleh admin.
+     */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class, 'admin_id');
+    }
+
+    /**
+     * Relasi sesi aktif milik pengguna.
+     */
+    public function sessions(): HasMany
+    {
+        return $this->hasMany(Session::class);
+    }
+
+    /**
+     * Relasi mutasi stok yang dibuat oleh pengguna.
+     */
+    public function stockMutations(): HasMany
+    {
+        return $this->hasMany(StockMutation::class, 'created_by');
+    }
+
+    /**
+     * Relasi riwayat perubahan status pesanan yang dilakukan oleh pengguna.
+     */
+    public function orderStatusChanges(): HasMany
+    {
+        return $this->hasMany(OrderStatusLog::class, 'changed_by');
+    }
+
+    /**
+     * Scope pengguna dengan status aktif.
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('is_active', true);
+    }
+
+    /**
+     * Scope pengguna berdasarkan peran (admin, seller, buyer).
+     */
+    public function scopeRole(Builder $query, string $role): Builder
+    {
+        return $query->where('role', $role);
     }
 }
