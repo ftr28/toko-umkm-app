@@ -4,10 +4,12 @@ namespace App\Providers;
 
 // use Illuminate\Support\Facades\Gate;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\StoreCategory;
 use App\Policies\OrderPolicy;
+use App\Policies\PaymentPolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\StoreCategoryPolicy;
 use App\Policies\StorePolicy;
@@ -25,6 +27,7 @@ class AuthServiceProvider extends ServiceProvider
         StoreCategory::class => StoreCategoryPolicy::class,
         Product::class => ProductPolicy::class,
         Order::class => OrderPolicy::class,
+        Payment::class => PaymentPolicy::class,
     ];
 
     /**

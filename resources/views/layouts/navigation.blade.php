@@ -23,6 +23,9 @@
                         <x-nav-link :href="route('admin.stores.index')" :active="request()->routeIs('admin.stores.*')">
                             Toko UMKM
                         </x-nav-link>
+                        <x-nav-link :href="route('admin.payments.index')" :active="request()->routeIs('admin.payments.*')">
+                            Pembayaran
+                        </x-nav-link>
                     @endif
 
                     @if (Auth::user()->isSeller())
@@ -43,6 +46,9 @@
                     @if (Auth::user()->isBuyer())
                         <x-nav-link :href="route('buyer.orders.index')" :active="request()->routeIs('buyer.orders.*')">
                             Pesanan Saya
+                        </x-nav-link>
+                        <x-nav-link :href="route('buyer.payments.index')" :active="request()->routeIs('buyer.payments.*')">
+                            Pembayaran Saya
                         </x-nav-link>
                     @endif
                 </div>
@@ -112,6 +118,9 @@
                 <x-responsive-nav-link :href="route('admin.stores.index')" :active="request()->routeIs('admin.stores.*')">
                     Toko UMKM
                 </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.payments.index')" :active="request()->routeIs('admin.payments.*')">
+                    Pembayaran
+                </x-responsive-nav-link>
             @endif
 
             @if (Auth::user()->isSeller())
@@ -132,6 +141,9 @@
             @if (Auth::user()->isBuyer())
                 <x-responsive-nav-link :href="route('buyer.orders.index')" :active="request()->routeIs('buyer.orders.*')">
                     Pesanan Saya
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('buyer.payments.index')" :active="request()->routeIs('buyer.payments.*')">
+                    Pembayaran Saya
                 </x-responsive-nav-link>
             @endif
         </div>

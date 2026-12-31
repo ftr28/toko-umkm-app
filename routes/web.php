@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Buyer\DashboardController as BuyerDashboardController;
 use App\Http\Controllers\Buyer\OrderController as BuyerOrderController;
+use App\Http\Controllers\Buyer\PaymentController as BuyerPaymentController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Seller\DashboardController as SellerDashboardController;
 use App\Http\Controllers\Seller\OrderController as SellerOrderController;
@@ -43,6 +45,10 @@ Route::middleware(['auth', 'active', 'role:admin'])
         Route::get('/stores', [AdminStoreController::class, 'index'])->name('stores.index');
         Route::get('/stores/{store}', [AdminStoreController::class, 'show'])->name('stores.show');
         Route::patch('/stores/{store}/status', [AdminStoreController::class, 'updateStatus'])->name('stores.updateStatus');
+        Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/{payment}', [AdminPaymentController::class, 'show'])->name('payments.show');
+        Route::patch('/payments/{payment}/verify', [AdminPaymentController::class, 'verify'])->name('payments.verify');
+        Route::patch('/payments/{payment}/reject', [AdminPaymentController::class, 'reject'])->name('payments.reject');
     });
 
 Route::middleware(['auth', 'active', 'role:seller'])
@@ -72,6 +78,9 @@ Route::middleware(['auth', 'active', 'role:buyer'])
         Route::get('/orders/{order}', [BuyerOrderController::class, 'show'])->name('orders.show');
         Route::patch('/orders/{order}/cancel', [BuyerOrderController::class, 'cancel'])->name('orders.cancel');
         Route::patch('/orders/{order}/confirm-received', [BuyerOrderController::class, 'confirmReceived'])->name('orders.confirmReceived');
+        Route::get('/payments', [BuyerPaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/{payment}', [BuyerPaymentController::class, 'show'])->name('payments.show');
+        Route::post('/payments/{payment}/proof', [BuyerPaymentController::class, 'uploadProof'])->name('payments.uploadProof');
     });
 
 Route::middleware(['auth', 'active'])->group(function () {
