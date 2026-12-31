@@ -2,85 +2,112 @@
     <x-slot name="header">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-                <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                    Dashboard Seller
-                </h2>
-                <p class="text-sm text-gray-500">
-                    Selamat datang, {{ Auth::user()->name }} (Penjual TokoKita).
-                </p>
+                <h2 class="font-semibold text-xl text-gray-900 leading-tight">Dashboard Seller</h2>
+                <p class="text-sm text-gray-500 mt-0.5">Kelola toko UMKM, produk, dan pesanan masuk Anda.</p>
             </div>
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 w-fit">
-                Peran: Seller
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
+                Seller UMKM
             </span>
         </div>
     </x-slot>
 
     <div class="py-8">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             @if (! $store)
-                <div class="bg-white shadow-sm rounded-lg p-6 border border-amber-200">
-                    <h3 class="text-lg font-semibold text-gray-900">Toko Belum Tersedia</h3>
-                    <p class="mt-2 text-sm text-gray-600">
-                        Akun Anda belum terhubung dengan profil toko UMKM. Fitur pendaftaran toko akan tersedia pada tahap berikutnya.
-                    </p>
-                </div>
-            @else
-                {{-- Informasi Toko --}}
-                <div class="bg-white shadow-sm rounded-lg p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="rounded-xl bg-white border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h3 class="text-lg font-semibold text-gray-900">{{ $store->name }}</h3>
-                        <p class="text-sm text-gray-500 mt-1">
-                            {{ $store->business_category ?? 'UMKM TokoKita' }} &middot; Status Toko: <span class="font-medium text-gray-800">{{ $store->status }}</span>
+                        <h3 class="text-lg font-bold text-gray-900">Toko Belum Tersedia</h3>
+                        <p class="text-sm text-gray-600 mt-1">
+                            Halo, {{ Auth::user()->name }}. Akun Anda belum terhubung dengan profil toko UMKM. Daftarkan toko Anda untuk mulai berjualan di TokoKita.
                         </p>
                     </div>
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium {{ $store->isAcceptingOrders() ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700' }} w-fit">
+                    <a href="{{ route('seller.store.create') }}"
+                        class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition w-fit shrink-0">
+                        Daftarkan Toko
+                    </a>
+                </div>
+            @else
+                {{-- Banner Toko Seller --}}
+                <div class="rounded-xl bg-emerald-700 text-white p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <p class="text-xs font-medium text-emerald-100 uppercase tracking-wide">Halo, {{ Auth::user()->name }}</p>
+                        <h3 class="text-xl font-bold mt-0.5">{{ $store->name }}</h3>
+                        <p class="text-sm text-emerald-100 mt-1">
+                            {{ $store->business_category ?? 'UMKM TokoKita' }} &middot; Status verifikasi: <span class="font-semibold text-white">{{ $store->status }}</span>
+                        </p>
+                    </div>
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold w-fit shrink-0 {{ $store->isAcceptingOrders() ? 'bg-white text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
                         {{ $store->isAcceptingOrders() ? 'Buka Menerima Pesanan' : 'Sedang Tutup / Tidak Aktif' }}
                     </span>
                 </div>
 
                 {{-- Statistik Toko --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="bg-white shadow-sm rounded-lg p-5 border border-gray-100">
-                        <p class="text-sm text-gray-500">Total Produk Toko</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ $stats['total_products'] }}</p>
-                        <p class="text-xs text-gray-500 mt-2">
-                            Aktif: {{ $stats['active_products'] }} &middot; Stok menipis: {{ $stats['low_stock_products'] }}
-                        </p>
-                    </div>
+                    <x-dashboard.stat-card
+                        label="Total Produk Toko"
+                        :value="$stats['total_products']"
+                        :subtext="'Aktif: '.$stats['active_products'].' · Stok menipis: '.$stats['low_stock_products']"
+                        tone="emerald"
+                        icon="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
 
-                    <div class="bg-white shadow-sm rounded-lg p-5 border border-gray-100">
-                        <p class="text-sm text-gray-500">Total Pesanan Toko</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ $stats['total_orders'] }}</p>
-                        <p class="text-xs text-gray-500 mt-2">
-                            Selesai: {{ $stats['completed_orders'] }}
-                        </p>
-                    </div>
+                    <x-dashboard.stat-card
+                        label="Total Pesanan Toko"
+                        :value="$stats['total_orders']"
+                        :subtext="'Selesai: '.$stats['completed_orders']"
+                        tone="blue"
+                        icon="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
 
-                    <div class="bg-white shadow-sm rounded-lg p-5 border border-amber-200">
-                        <p class="text-sm text-gray-500">Pesanan Perlu Diproses</p>
-                        <p class="text-2xl font-bold text-amber-700 mt-1">{{ $stats['orders_to_process'] }}</p>
-                        <p class="text-xs text-gray-500 mt-2">Status: paid / processing</p>
-                    </div>
+                    <x-dashboard.stat-card
+                        label="Pesanan Perlu Diproses"
+                        :value="$stats['orders_to_process']"
+                        subtext="Status: paid / processing"
+                        tone="amber"
+                        icon="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
 
-                    <div class="bg-white shadow-sm rounded-lg p-5 border border-emerald-200">
-                        <p class="text-sm text-gray-500">Saldo Toko Tersedia</p>
-                        <p class="text-2xl font-bold text-emerald-700 mt-1">
-                            Rp {{ number_format($stats['store_balance'], 0, ',', '.') }}
-                        </p>
-                        <p class="text-xs text-gray-500 mt-2">
-                            Penarikan tertunda: {{ $stats['pending_withdrawals'] }}
-                        </p>
+                    <x-dashboard.stat-card
+                        label="Saldo Toko Tersedia"
+                        :value="'Rp '.number_format($stats['store_balance'], 0, ',', '.')"
+                        :subtext="'Penarikan tertunda: '.$stats['pending_withdrawals']"
+                        tone="emerald"
+                        icon="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                </div>
+
+                {{-- Akses Cepat --}}
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-700 mb-3">Akses Cepat</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <x-dashboard.quick-action
+                            :href="route('seller.store.show')"
+                            title="Toko Saya"
+                            description="Profil dan operasional toko"
+                            icon="M3 9l1-5h16l1 5M5 9v10a2 2 0 002 2h10a2 2 0 002-2V9M9 21V12h6v9" />
+                        <x-dashboard.quick-action
+                            :href="route('seller.store-categories.index')"
+                            title="Etalase Toko"
+                            description="Atur kategori internal toko"
+                            icon="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                        <x-dashboard.quick-action
+                            :href="route('seller.products.index')"
+                            title="Produk Saya"
+                            description="Kelola katalog dan stok"
+                            icon="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        <x-dashboard.quick-action
+                            :href="route('seller.orders.index')"
+                            title="Pesanan"
+                            description="Proses pesanan masuk"
+                            icon="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                     </div>
                 </div>
 
                 {{-- Pesanan Terbaru Toko --}}
-                <div class="bg-white shadow-sm rounded-lg overflow-hidden border border-gray-100">
-                    <div class="px-6 py-4 border-b border-gray-100">
-                        <h3 class="text-base font-semibold text-gray-800">Pesanan Terbaru Toko</h3>
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">Pesanan Terbaru Toko</h3>
+                        <a href="{{ route('seller.orders.index') }}" class="text-xs font-medium text-emerald-700 hover:underline">Lihat semua</a>
                     </div>
                     <div class="overflow-x-auto">
                         @if ($recentOrders->isEmpty())
-                            <p class="p-6 text-sm text-gray-500">Belum ada pesanan masuk untuk toko ini.</p>
+                            <div class="p-8 text-center text-sm text-gray-500">Belum ada pesanan masuk untuk toko ini.</div>
                         @else
                             <table class="min-w-full divide-y divide-gray-200 text-sm">
                                 <thead class="bg-gray-50">
@@ -93,14 +120,14 @@
                                 </thead>
                                 <tbody class="divide-y divide-gray-100 bg-white">
                                     @foreach ($recentOrders as $order)
-                                        <tr>
-                                            <td class="px-6 py-3 font-medium text-gray-900">{{ $order->order_number }}</td>
+                                        <tr class="hover:bg-gray-50/70">
+                                            <td class="px-6 py-3 font-medium whitespace-nowrap">
+                                                <a href="{{ route('seller.orders.show', $order) }}" class="text-emerald-700 hover:underline">{{ $order->order_number }}</a>
+                                            </td>
                                             <td class="px-6 py-3 text-gray-700">{{ $order->buyer?->name ?? '-' }}</td>
-                                            <td class="px-6 py-3 text-right text-gray-900">Rp {{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
-                                            <td class="px-6 py-3">
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                                    {{ $order->status }}
-                                                </span>
+                                            <td class="px-6 py-3 text-right font-medium text-gray-900 whitespace-nowrap">Rp {{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
+                                            <td class="px-6 py-3 whitespace-nowrap">
+                                                <x-dashboard.status-badge :status="$order->status" />
                                             </td>
                                         </tr>
                                     @endforeach
