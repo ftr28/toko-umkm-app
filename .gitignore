@@ -35,3 +35,11 @@ Thumbs.db
 Homestead.json
 Homestead.yaml
 ~$*
+
+# Playwright E2E Testing Outputs & Secrets
+/docs/testing/playwright-report/
+/docs/testing/test-results/
+/playwright-report/
+/test-results/
+/tests/e2e/.auth/
+*.storageState.json
