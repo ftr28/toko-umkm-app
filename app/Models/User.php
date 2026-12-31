@@ -77,6 +77,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Mengembalikan nama route dashboard sesuai peran pengguna.
+     */
+    public function dashboardRouteName(): string
+    {
+        return match ($this->role) {
+            'admin' => 'admin.dashboard',
+            'seller' => 'seller.dashboard',
+            default => 'buyer.dashboard',
+        };
+    }
+
+    /**
      * Relasi toko UMKM milik pengguna (satu seller maksimal satu toko).
      */
     public function store(): HasOne
