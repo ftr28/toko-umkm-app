@@ -26,6 +26,9 @@
                         <x-nav-link :href="route('admin.payments.index')" :active="request()->routeIs('admin.payments.*')">
                             Pembayaran
                         </x-nav-link>
+                        <x-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
+                            Manajemen Pengguna
+                        </x-nav-link>
                     @endif
 
                     @if (Auth::user()->isSeller())
@@ -120,6 +123,9 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('admin.payments.index')" :active="request()->routeIs('admin.payments.*')">
                     Pembayaran
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
+                    Manajemen Pengguna
                 </x-responsive-nav-link>
             @endif
 

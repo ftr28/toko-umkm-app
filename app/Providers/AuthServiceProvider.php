@@ -8,11 +8,13 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\StoreCategory;
+use App\Models\User;
 use App\Policies\OrderPolicy;
 use App\Policies\PaymentPolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\StoreCategoryPolicy;
 use App\Policies\StorePolicy;
+use App\Policies\UserPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 
 class AuthServiceProvider extends ServiceProvider
@@ -28,6 +30,7 @@ class AuthServiceProvider extends ServiceProvider
         Product::class => ProductPolicy::class,
         Order::class => OrderPolicy::class,
         Payment::class => PaymentPolicy::class,
+        User::class => UserPolicy::class,
     ];
 
     /**
