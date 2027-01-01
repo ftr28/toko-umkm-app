@@ -69,7 +69,11 @@ Route::middleware(['auth', 'active', 'role:seller'])
         Route::patch('/products/{product}/stock', [SellerProductController::class, 'adjustStock'])->name('products.adjustStock');
         Route::resource('products', SellerProductController::class);
         Route::get('/orders', [SellerOrderController::class, 'index'])->name('orders.index');
+        Route::get('/reports/sales/export', [SellerOrderController::class, 'exportSales'])
+            ->name('reports.sales.export');
         Route::get('/orders/{order}', [SellerOrderController::class, 'show'])->name('orders.show');
+        Route::get('/orders/{order}/delivery-note', [SellerOrderController::class, 'deliveryNote'])
+            ->name('orders.delivery-note');
         Route::patch('/orders/{order}/status', [SellerOrderController::class, 'updateStatus'])->name('orders.updateStatus');
     });
 
@@ -79,6 +83,8 @@ Route::middleware(['auth', 'active', 'role:buyer'])
     ->group(function () {
         Route::get('/dashboard', [BuyerDashboardController::class, 'index'])->name('dashboard');
         Route::get('/orders', [BuyerOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/{order}/invoice', [BuyerOrderController::class, 'invoice'])
+            ->name('orders.invoice');
         Route::get('/orders/{order}', [BuyerOrderController::class, 'show'])->name('orders.show');
         Route::patch('/orders/{order}/cancel', [BuyerOrderController::class, 'cancel'])->name('orders.cancel');
         Route::patch('/orders/{order}/confirm-received', [BuyerOrderController::class, 'confirmReceived'])->name('orders.confirmReceived');

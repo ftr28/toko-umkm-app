@@ -54,7 +54,13 @@
                     @endif
                 </dl>
             </div>
-
+            {{-- Download Surat Jalan --}}
+<div class="flex justify-end">
+    <a href="{{ route('seller.orders.delivery-note', $order) }}"
+        class="inline-flex items-center px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 shadow-sm transition">
+        Download Surat Jalan PDF
+    </a>
+</div>
             {{-- Item Pesanan --}}
             <div class="bg-white shadow-sm rounded-xl overflow-hidden border border-gray-100">
                 <div class="px-6 py-4 border-b border-gray-100">

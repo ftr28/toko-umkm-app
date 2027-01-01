@@ -12,11 +12,9 @@ use App\Http\Requests\Seller\StoreProductRequest;
 use App\Http\Requests\Seller\UpdateProductRequest;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\StockMutation;
+use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ProductController extends Controller
@@ -94,63 +92,23 @@ class ProductController extends Controller
     /**
      * Menyimpan produk baru beserta mutasi stok awal dan gambar utama opsional dalam satu transaksi.
      */
-    public function store(StoreProductRequest $request): RedirectResponse
-    {
-        $this->authorize('create', Product::class);
+   public function store(StoreProductRequest $request): RedirectResponse
+{
+    $this->authorize('create', Product::class);
 
-        $user = $request->user();
-        $store = $user->store;
-        $validated = $request->validated();
-        $imageFile = $request->file('primary_image');
-        unset($validated['primary_image']);
+    $user = $request->user();
 
-        $uploadedPath = null;
+    app(ProductService::class)->createProduct(
+        $request->except('primary_image'),
+        $user->store,
+        $user,
+        $request->file('primary_image')
+    );
 
-        try {
-            DB::transaction(function () use ($validated, $store, $user, $imageFile, &$uploadedPath) {
-                $validated['store_id'] = $store->id;
-                $validated['has_variants'] = false;
-                $validated['sold_count'] = 0;
-                $validated['rating_avg'] = 0;
-
-                $product = Product::create($validated);
-
-                if ($product->stock > 0) {
-                    StockMutation::create([
-                        'product_id' => $product->id,
-                        'variant_id' => null,
-                        'type' => 'in',
-                        'quantity' => $product->stock,
-                        'stock_before' => 0,
-                        'stock_after' => $product->stock,
-                        'reference_type' => 'initial_stock',
-                        'reference_id' => $product->id,
-                        'notes' => 'Stok awal saat menambahkan produk.',
-                        'created_by' => $user->id,
-                        'created_at' => now(),
-                    ]);
-                }
-
-                if ($imageFile) {
-                    $uploadedPath = $imageFile->store('products', 'public');
-                    $product->images()->create([
-                        'image_path' => $uploadedPath,
-                        'is_primary' => true,
-                    ]);
-                }
-            });
-        } catch (\Throwable $e) {
-            if ($uploadedPath) {
-                Storage::disk('public')->delete($uploadedPath);
-            }
-
-            throw $e;
-        }
-
-        return redirect()
-            ->route('seller.products.index')
-            ->with('success', 'Produk berhasil ditambahkan.');
-    }
+    return redirect()
+        ->route('seller.products.index')
+        ->with('success', 'Produk berhasil ditambahkan.');
+}
 
     /**
      * Menampilkan detail produk milik Seller beserta riwayat mutasi stok terbaru.
@@ -188,114 +146,47 @@ class ProductController extends Controller
     /**
      * Memperbarui informasi produk dan mengganti gambar utama secara aman bila ada file baru.
      */
-    public function update(UpdateProductRequest $request, Product $product): RedirectResponse
-    {
-        $this->authorize('update', $product);
+    public function update(
+    UpdateProductRequest $request,
+    Product $product
+): RedirectResponse {
+    $this->authorize('update', $product);
 
-        $validated = $request->validated();
-        $imageFile = $request->file('primary_image');
-        unset($validated['primary_image']);
+    app(ProductService::class)->updateProduct(
+        $product,
+        $request->except('primary_image'),
+        $request->file('primary_image')
+    );
 
-        $newPath = null;
-        $oldPath = null;
-
-        try {
-            DB::transaction(function () use ($product, $validated, $imageFile, &$newPath, &$oldPath) {
-                $product->update($validated);
-
-                if ($imageFile) {
-                    $newPath = $imageFile->store('products', 'public');
-                    $existingPrimary = $product->primaryImage()->first();
-
-                    if ($existingPrimary) {
-                        $oldPath = $existingPrimary->image_path;
-                        $existingPrimary->update(['image_path' => $newPath]);
-                    } else {
-                        $product->images()->create([
-                            'image_path' => $newPath,
-                            'is_primary' => true,
-                        ]);
-                    }
-                }
-            });
-        } catch (\Throwable $e) {
-            if ($newPath) {
-                Storage::disk('public')->delete($newPath);
-            }
-
-            throw $e;
-        }
-
-        // Hapus file lama hanya setelah transaksi DB berhasil.
-        if ($oldPath && Storage::disk('public')->exists($oldPath)) {
-            Storage::disk('public')->delete($oldPath);
-        }
-
-        return redirect()
-            ->route('seller.products.show', $product)
-            ->with('success', 'Produk berhasil diperbarui.');
-    }
+    return redirect()
+        ->route('seller.products.show', $product)
+        ->with('success', 'Produk berhasil diperbarui.');
+}
 
     /**
      * Menyesuaikan stok produk secara atomik dan mencatat buku besar mutasi stok.
      */
-    public function adjustStock(AdjustProductStockRequest $request, Product $product): RedirectResponse
-    {
-        $this->authorize('adjustStock', $product);
+    public function adjustStock(
+    AdjustProductStockRequest $request,
+    Product $product
+): RedirectResponse {
+    $this->authorize('adjustStock', $product);
 
-        $validated = $request->validated();
-        $type = $validated['type'];
-        $quantity = (int) $validated['quantity'];
-        $notes = $validated['notes'] ?? null;
+    $validated = $request->validated();
+    $user = $request->user();
 
-        $errorMessage = null;
+    app(ProductService::class)->adjustStock(
+        $product,
+        $validated['type'],
+        (int) $validated['quantity'],
+        $validated['notes'] ?? null,
+        $user
+    );
 
-        DB::transaction(function () use ($product, $type, $quantity, $notes, $request, &$errorMessage) {
-            /** @var Product $lockedProduct */
-            $lockedProduct = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
-            $stockBefore = (int) $lockedProduct->stock;
-
-            $stockAfter = match ($type) {
-                'in' => $stockBefore + $quantity,
-                'out' => $stockBefore - $quantity,
-                'adjustment' => $quantity,
-            };
-
-            if ($stockAfter < 0) {
-                $errorMessage = "Stok tidak mencukupi. Stok saat ini adalah {$stockBefore}.";
-
-                return;
-            }
-
-            $mutationQty = $type === 'adjustment' ? abs($stockAfter - $stockBefore) : $quantity;
-
-            $lockedProduct->update(['stock' => $stockAfter]);
-
-            StockMutation::create([
-                'product_id' => $lockedProduct->id,
-                'variant_id' => null,
-                'type' => $type,
-                'quantity' => $mutationQty,
-                'stock_before' => $stockBefore,
-                'stock_after' => $stockAfter,
-                'reference_type' => 'manual_adjustment',
-                'reference_id' => $lockedProduct->id,
-                'notes' => $notes ?: 'Penyesuaian stok oleh penjual.',
-                'created_by' => $request->user()->id,
-                'created_at' => now(),
-            ]);
-        });
-
-        if ($errorMessage) {
-            return redirect()
-                ->route('seller.products.show', $product)
-                ->withErrors(['quantity' => $errorMessage]);
-        }
-
-        return redirect()
-            ->route('seller.products.show', $product)
-            ->with('success', 'Stok produk berhasil diperbarui.');
-    }
+    return redirect()
+        ->route('seller.products.show', $product)
+        ->with('success', 'Stok produk berhasil diperbarui.');
+}
 
     /**
      * Menghapus produk secara lembut (SoftDeletes) agar riwayat transaksi dan mutasi stok tetap utuh.

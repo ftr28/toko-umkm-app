@@ -6,17 +6,16 @@
 
 namespace App\Http\Controllers\Seller;
 
+use App\Exports\RekapPenjualanExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Seller\UpdateOrderStatusRequest;
 use App\Models\Order;
-use App\Models\OrderStatusLog;
-use App\Models\Product;
-use App\Models\ProductVariant;
-use App\Models\StockMutation;
+use App\Services\OrderService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
 
 class OrderController extends Controller
 {
@@ -86,135 +85,80 @@ class OrderController extends Controller
     /**
      * Memperbarui status pesanan milik Seller secara atomik, mencatat status log, dan mengembalikan stok jika dibatalkan.
      */
-    public function updateStatus(UpdateOrderStatusRequest $request, Order $order): RedirectResponse
-    {
+    public function updateStatus(
+        UpdateOrderStatusRequest $request,
+        Order $order
+    ): RedirectResponse {
         $this->authorize('updateStatus', $order);
 
-        $validated = $request->validated();
-        $targetStatus = $validated['status'];
         $user = $request->user();
-        $errorMessage = null;
 
-        DB::transaction(function () use ($order, $validated, $targetStatus, $user, &$errorMessage) {
-            /** @var Order $lockedOrder */
-            $lockedOrder = Order::with('items')
-                ->whereKey($order->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $fromStatus = $lockedOrder->status;
-            $allowed = UpdateOrderStatusRequest::ALLOWED_TRANSITIONS[$fromStatus] ?? [];
-
-            if (! in_array($targetStatus, $allowed, true)) {
-                $errorMessage = "Transisi status dari '{$fromStatus}' ke '{$targetStatus}' tidak diizinkan.";
-
-                return;
-            }
-
-            $updateData = ['status' => $targetStatus];
-
-            if ($targetStatus === 'shipped') {
-                $updateData['tracking_number'] = $validated['tracking_number'];
-                $updateData['shipped_at'] = now();
-            }
-
-            if ($targetStatus === 'cancelled') {
-                $updateData['cancel_reason'] = $validated['cancel_reason'];
-                $updateData['cancelled_at'] = now();
-            }
-
-            $lockedOrder->update($updateData);
-
-            OrderStatusLog::create([
-                'order_id' => $lockedOrder->id,
-                'from_status' => $fromStatus,
-                'to_status' => $targetStatus,
-                'changed_by' => $user->id,
-                'actor_role' => $user->role,
-                'notes' => $targetStatus === 'cancelled'
-                    ? $validated['cancel_reason']
-                    : ($validated['notes'] ?? null),
-                'created_at' => now(),
-            ]);
-
-            if ($targetStatus === 'cancelled') {
-                $this->restoreStockOnce($lockedOrder, $user->id);
-            }
-        });
-
-        if ($errorMessage) {
-            return redirect()
-                ->route('seller.orders.show', $order)
-                ->withErrors(['status' => $errorMessage]);
-        }
+        app(OrderService::class)->updateSellerOrderStatus(
+            $order,
+            $request->validated(),
+            $user->id,
+            $user->role
+        );
 
         return redirect()
             ->route('seller.orders.show', $order)
-            ->with('success', "Status pesanan berhasil diperbarui menjadi '{$targetStatus}'.");
+            ->with(
+                'success',
+                "Status pesanan berhasil diperbarui menjadi '{$request->validated()['status']}'."
+            );
     }
 
     /**
+     * Mengunduh dokumen Surat Jalan pesanan milik Seller.
+     */
+    public function deliveryNote(Order $order)
+    {
+        $this->authorize('view', $order);
+
+        $order->load([
+            'buyer',
+            'store',
+            'items',
+        ]);
+
+        $pdf = Pdf::loadView(
+            'seller.orders.delivery-note',
+            compact('order')
+        )->setPaper('a4', 'portrait');
+
+        $safeOrderNumber = str_replace(
+            ['/', '\\'],
+            '-',
+            $order->order_number
+        );
+
+        return $pdf->download(
+            'Surat-Jalan-'.$safeOrderNumber.'.pdf'
+        );
+    }
+
+    /**
+     * Mengunduh rekap penjualan dalam format Excel.
+     */
+    public function exportSales(Request $request)
+    {
+        $store = $request->user()->store;
+
+        if (! $store) {
+            return redirect()
+                ->route('seller.store.show')
+                ->with('error', 'Toko tidak ditemukan.');
+        }
+
+        $dateFrom = $request->query('date_from');
+        $dateTo = $request->query('date_to');
+
+        return Excel::download(
+            new RekapPenjualanExport($store->id, $dateFrom, $dateTo),
+            'Rekap-Penjualan-'.now()->format('Y-m-d').'.xlsx'
+        );
+    }
+    /**
      * Mengembalikan stok produk/varian tepat satu kali saat pesanan dibatalkan.
      */
-    private function restoreStockOnce(Order $order, int $actorId): void
-    {
-        $alreadyRestored = StockMutation::where('reference_type', 'order_cancel')
-            ->where('reference_id', $order->id)
-            ->exists();
-
-        if ($alreadyRestored) {
-            return;
-        }
-
-        foreach ($order->items as $item) {
-            if ($item->variant_id) {
-                $variant = ProductVariant::whereKey($item->variant_id)->lockForUpdate()->first();
-                if ($variant) {
-                    $before = (int) $variant->stock;
-                    $after = $before + (int) $item->quantity;
-                    $variant->update(['stock' => $after]);
-
-                    $product = Product::whereKey($item->product_id)->lockForUpdate()->first();
-                    if ($product) {
-                        $product->update(['stock' => (int) $product->stock + (int) $item->quantity]);
-                    }
-
-                    StockMutation::create([
-                        'product_id' => $item->product_id,
-                        'variant_id' => $item->variant_id,
-                        'type' => 'in',
-                        'quantity' => (int) $item->quantity,
-                        'stock_before' => $before,
-                        'stock_after' => $after,
-                        'reference_type' => 'order_cancel',
-                        'reference_id' => $order->id,
-                        'notes' => "Pengembalian stok pembatalan pesanan {$order->order_number}.",
-                        'created_by' => $actorId,
-                        'created_at' => now(),
-                    ]);
-                }
-            } else {
-                $product = Product::whereKey($item->product_id)->lockForUpdate()->first();
-                if ($product) {
-                    $before = (int) $product->stock;
-                    $after = $before + (int) $item->quantity;
-                    $product->update(['stock' => $after]);
-
-                    StockMutation::create([
-                        'product_id' => $item->product_id,
-                        'variant_id' => null,
-                        'type' => 'in',
-                        'quantity' => (int) $item->quantity,
-                        'stock_before' => $before,
-                        'stock_after' => $after,
-                        'reference_type' => 'order_cancel',
-                        'reference_id' => $order->id,
-                        'notes' => "Pengembalian stok pembatalan pesanan {$order->order_number}.",
-                        'created_by' => $actorId,
-                        'created_at' => now(),
-                    ]);
-                }
-            }
-        }
-    }
 }

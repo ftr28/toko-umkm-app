@@ -9,12 +9,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectPaymentRequest;
 use App\Http\Requests\Admin\VerifyPaymentRequest;
-use App\Models\OrderStatusLog;
 use App\Models\Payment;
+use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use Illuminate\View\View;   
 
 class PaymentController extends Controller
 {
@@ -73,128 +72,43 @@ class PaymentController extends Controller
     /**
      * Memverifikasi pembayaran transfer manual secara atomik dan menyinkronkan seluruh pesanan terkait menjadi paid.
      */
-    public function verify(VerifyPaymentRequest $request, Payment $payment): RedirectResponse
-    {
-        $admin = $request->user();
-        $note = $request->validated()['admin_note'] ?? null;
-        $errorMessage = null;
+    public function verify(
+    VerifyPaymentRequest $request,
+    Payment $payment
+): RedirectResponse {
+    $admin = $request->user();
 
-        DB::transaction(function () use ($payment, $admin, $note, &$errorMessage) {
-            /** @var Payment $lockedPayment */
-            $lockedPayment = Payment::with('orders')
-                ->whereKey($payment->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+    app(PaymentService::class)->verifyManualPayment(
+        $payment,
+        $admin->id,
+        $admin->role,
+        $request->validated()['admin_note'] ?? null
+    );
 
-            if ($lockedPayment->method !== 'manual_transfer') {
-                $errorMessage = 'Hanya pembayaran transfer manual yang dapat diverifikasi secara manual.';
-
-                return;
-            }
-
-            if ($lockedPayment->status !== 'pending') {
-                $errorMessage = "Pembayaran berstatus '{$lockedPayment->status}' tidak dapat diverifikasi ulang.";
-
-                return;
-            }
-
-            $lockedPayment->update([
-                'status' => 'paid',
-                'paid_at' => now(),
-                'admin_note' => $note ?? $lockedPayment->admin_note,
-            ]);
-
-            foreach ($lockedPayment->orders as $order) {
-                if (in_array($order->status, ['pending_payment', 'awaiting_verification'], true)) {
-                    $fromStatus = $order->status;
-                    $order->update([
-                        'status' => 'paid',
-                        'paid_at' => now(),
-                    ]);
-
-                    OrderStatusLog::create([
-                        'order_id' => $order->id,
-                        'from_status' => $fromStatus,
-                        'to_status' => 'paid',
-                        'changed_by' => $admin->id,
-                        'actor_role' => $admin->role,
-                        'notes' => $note ?: "Pembayaran manual {$lockedPayment->payment_group_code} diverifikasi oleh Admin.",
-                        'created_at' => now(),
-                    ]);
-                }
-            }
-        });
-
-        if ($errorMessage) {
-            return redirect()
-                ->route('admin.payments.show', $payment)
-                ->withErrors(['status' => $errorMessage]);
-        }
-
-        return redirect()
-            ->route('admin.payments.show', $payment)
-            ->with('success', 'Pembayaran berhasil diverifikasi dan status pesanan diperbarui menjadi paid.');
-    }
+    return redirect()
+        ->route('admin.payments.show', $payment)
+        ->with('success', 'Pembayaran berhasil diverifikasi dan status pesanan diperbarui menjadi paid.');
+}
 
     /**
      * Menolak pembayaran transfer manual (status enum 'failed'), menyimpan alasan pada admin_note,
      * dan mengembalikan pesanan awaiting_verification menjadi pending_payment tanpa membatalkan stok.
      */
-    public function reject(RejectPaymentRequest $request, Payment $payment): RedirectResponse
-    {
-        $admin = $request->user();
-        $reason = $request->validated()['admin_note'];
-        $errorMessage = null;
+    public function reject(
+    RejectPaymentRequest $request,
+    Payment $payment
+): RedirectResponse {
+    $admin = $request->user();
 
-        DB::transaction(function () use ($payment, $admin, $reason, &$errorMessage) {
-            /** @var Payment $lockedPayment */
-            $lockedPayment = Payment::with('orders')
-                ->whereKey($payment->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+    app(PaymentService::class)->rejectManualPayment(
+        $payment,
+        $request->validated()['admin_note'],
+        $admin->id,
+        $admin->role
+    );
 
-            if ($lockedPayment->method !== 'manual_transfer') {
-                $errorMessage = 'Hanya pembayaran transfer manual yang dapat ditolak secara manual.';
-
-                return;
-            }
-
-            if ($lockedPayment->status !== 'pending') {
-                $errorMessage = "Pembayaran berstatus '{$lockedPayment->status}' tidak dapat ditolak.";
-
-                return;
-            }
-
-            $lockedPayment->update([
-                'status' => 'failed',
-                'admin_note' => $reason,
-            ]);
-
-            foreach ($lockedPayment->orders as $order) {
-                if ($order->status === 'awaiting_verification') {
-                    $order->update(['status' => 'pending_payment']);
-
-                    OrderStatusLog::create([
-                        'order_id' => $order->id,
-                        'from_status' => 'awaiting_verification',
-                        'to_status' => 'pending_payment',
-                        'changed_by' => $admin->id,
-                        'actor_role' => $admin->role,
-                        'notes' => "Pembayaran manual ditolak: {$reason}",
-                        'created_at' => now(),
-                    ]);
-                }
-            }
-        });
-
-        if ($errorMessage) {
-            return redirect()
-                ->route('admin.payments.show', $payment)
-                ->withErrors(['status' => $errorMessage]);
-        }
-
-        return redirect()
-            ->route('admin.payments.show', $payment)
-            ->with('success', 'Pembayaran ditolak dan alasan penolakan telah disimpan.');
-    }
+    return redirect()
+        ->route('admin.payments.show', $payment)
+        ->with('success', 'Pembayaran ditolak dan alasan penolakan telah disimpan.');
+}
 }

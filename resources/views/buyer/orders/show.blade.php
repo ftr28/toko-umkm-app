@@ -88,6 +88,21 @@
                     </table>
                 </div>
             </div>
+            
+{{-- Unduh Invoice PDF --}}
+<div class="bg-white shadow-sm rounded-xl p-5 border border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+        <h3 class="text-base font-bold text-gray-900">Invoice Pesanan</h3>
+        <p class="text-sm text-gray-500 mt-1">
+            Unduh bukti rincian transaksi pesanan dalam format PDF.
+        </p>
+    </div>
+
+    <a href="{{ route('buyer.orders.invoice', $order) }}"
+        class="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 shadow-sm transition">
+        Unduh Invoice PDF
+    </a>
+</div>
 
             {{-- Tindakan Buyer --}}
             @if ($order->status === 'pending_payment')

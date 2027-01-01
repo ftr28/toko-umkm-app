@@ -41,6 +41,16 @@
                 </div>
             </form>
 
+            <div class="flex justify-end">
+    <a href="{{ route('seller.reports.sales.export', [
+        'date_from' => $dateFrom,
+        'date_to' => $dateTo,
+    ]) }}"
+        class="inline-flex items-center px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition">
+        Export Excel
+    </a>
+</div>
+
             <div class="bg-white shadow-sm rounded-xl overflow-hidden border border-gray-100">
                 <div class="overflow-x-auto">
                     @if ($orders->isEmpty())

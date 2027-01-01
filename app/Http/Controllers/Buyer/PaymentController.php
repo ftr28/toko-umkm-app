@@ -8,12 +8,10 @@ namespace App\Http\Controllers\Buyer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Buyer\UploadPaymentProofRequest;
-use App\Models\OrderStatusLog;
 use App\Models\Payment;
+use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class PaymentController extends Controller
@@ -67,79 +65,23 @@ class PaymentController extends Controller
     /**
      * Mengunggah bukti transfer manual untuk pembayaran pending milik Buyer dan menyinkronkan pesanan ke awaiting_verification.
      */
-    public function uploadProof(UploadPaymentProofRequest $request, Payment $payment): RedirectResponse
-    {
-        $this->authorize('view', $payment);
+    public function uploadProof(
+    UploadPaymentProofRequest $request,
+    Payment $payment
+): RedirectResponse {
+    $this->authorize('view', $payment);
 
-        $user = $request->user();
-        $file = $request->file('proof_image');
-        $uploadedPath = null;
-        $errorMessage = null;
+    $user = $request->user();
 
-        try {
-            DB::transaction(function () use ($payment, $user, $file, &$uploadedPath, &$errorMessage) {
-                /** @var Payment $lockedPayment */
-                $lockedPayment = Payment::with('orders')
-                    ->whereKey($payment->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+    app(PaymentService::class)->uploadManualProof(
+        $payment,
+        $request->file('proof_image'),
+        $user->id,
+        $user->role
+    );
 
-                if ($lockedPayment->method !== 'manual_transfer') {
-                    $errorMessage = 'Unggah bukti hanya berlaku untuk pembayaran transfer manual.';
-
-                    return;
-                }
-
-                if ($lockedPayment->status !== 'pending') {
-                    $errorMessage = "Bukti transfer tidak dapat diunggah untuk pembayaran berstatus '{$lockedPayment->status}'.";
-
-                    return;
-                }
-
-                if ($lockedPayment->proof_image !== null) {
-                    $errorMessage = 'Bukti transfer sudah pernah diunggah sebelumnya.';
-
-                    return;
-                }
-
-                $uploadedPath = $file->store('payment-proofs', 'public');
-
-                $lockedPayment->update([
-                    'proof_image' => $uploadedPath,
-                ]);
-
-                foreach ($lockedPayment->orders as $order) {
-                    if ($order->status === 'pending_payment') {
-                        $order->update(['status' => 'awaiting_verification']);
-
-                        OrderStatusLog::create([
-                            'order_id' => $order->id,
-                            'from_status' => 'pending_payment',
-                            'to_status' => 'awaiting_verification',
-                            'changed_by' => $user->id,
-                            'actor_role' => $user->role,
-                            'notes' => "Bukti transfer diunggah untuk grup pembayaran {$lockedPayment->payment_group_code}.",
-                            'created_at' => now(),
-                        ]);
-                    }
-                }
-            });
-        } catch (\Throwable $e) {
-            if ($uploadedPath) {
-                Storage::disk('public')->delete($uploadedPath);
-            }
-
-            throw $e;
-        }
-
-        if ($errorMessage) {
-            return redirect()
-                ->route('buyer.payments.show', $payment)
-                ->withErrors(['proof_image' => $errorMessage]);
-        }
-
-        return redirect()
-            ->route('buyer.payments.show', $payment)
-            ->with('success', 'Bukti transfer berhasil diunggah dan menunggu verifikasi Admin.');
-    }
+    return redirect()
+        ->route('buyer.payments.show', $payment)
+        ->with('success', 'Bukti transfer berhasil diunggah dan menunggu verifikasi Admin.');
+}
 }

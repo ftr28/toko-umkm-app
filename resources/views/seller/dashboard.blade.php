@@ -71,7 +71,36 @@
                         tone="emerald"
                         icon="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                 </div>
+                {{-- Grafik Penjualan --}}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
+    {{-- Grafik Tren Pendapatan --}}
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 class="text-base font-semibold text-gray-900">
+            Tren Pendapatan
+        </h3>
+        <p class="text-sm text-gray-500 mt-1 mb-4">
+            Pendapatan pesanan selesai selama 12 bulan terakhir.
+        </p>
+        <div class="relative h-72">
+            <canvas id="salesChart"></canvas>
+        </div>
+    </div>
+
+    {{-- Grafik Produk Terlaris --}}
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 class="text-base font-semibold text-gray-900">
+            10 Produk Terlaris
+        </h3>
+        <p class="text-sm text-gray-500 mt-1 mb-4">
+            Berdasarkan jumlah produk terjual.
+        </p>
+        <div class="relative h-72">
+            <canvas id="topProductsChart"></canvas>
+        </div>
+    </div>
+
+</div>
                 {{-- Akses Cepat --}}
                 <div>
                     <h3 class="text-sm font-semibold text-gray-700 mb-3">Akses Cepat</h3>
@@ -139,4 +168,83 @@
             @endif
         </div>
     </div>
+    @push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Grafik Tren Pendapatan
+        const salesCanvas = document.getElementById('salesChart');
+
+        if (salesCanvas) {
+            new Chart(salesCanvas, {
+                type: 'line',
+                data: {
+                    labels: @json($salesChartLabels ?? []),
+                    datasets: [{
+                        label: 'Pendapatan',
+                        data: @json($salesChartData ?? []),
+                        borderColor: '#059669',
+                        backgroundColor: 'rgba(5, 150, 105, 0.12)',
+                        fill: true,
+                        tension: 0.35,
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: value => 'Rp ' + value.toLocaleString('id-ID')
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Grafik 10 Produk Terlaris
+        const productsCanvas = document.getElementById('topProductsChart');
+
+        if (productsCanvas) {
+            new Chart(productsCanvas, {
+                type: 'bar',
+                data: {
+                    labels: @json($topProductsLabels ?? []),
+                    datasets: [{
+                        label: 'Jumlah Terjual',
+                        data: @json($topProductsData ?? []),
+                        backgroundColor: '#10b981',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+</script>
+@endpush
 </x-app-layout>
