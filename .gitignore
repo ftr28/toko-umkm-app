@@ -43,3 +43,5 @@ Homestead.yaml
 /test-results/
 /tests/e2e/.auth/
 *.storageState.json
+
+.env.testing
