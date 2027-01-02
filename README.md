@@ -141,14 +141,7 @@ php artisan test
 
 Pengujian dilakukan untuk memeriksa fungsionalitas aplikasi, autentikasi, otorisasi, serta pengelolaan data.
 
-## 👥 Kontributor
 
-Proyek TokoKita dikembangkan secara kolaboratif oleh dua anggota.
-
-| Kontributor | GitHub                             |
-| ----------- | ---------------------------------- |
-| Fathur      | [@ftr28](https://github.com/ftr28) |
-| Anggota 2   | [Tambahkan username GitHub]        |
 
 ## 📌 Pengembangan
 
